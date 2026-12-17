@@ -6,3 +6,7 @@ reportlab
 pytest
 python-dotenv
 supabase
+
+fastapi
+uvicorn
+python-multipart
