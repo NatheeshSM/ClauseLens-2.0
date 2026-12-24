@@ -62,7 +62,8 @@ Freelancers and small vendors sign long, dense contracts without legal counsel. 
 8. **Local-First Processing:**
    - Contract parsing and analysis run locally. Without Supabase configured, audit history stays in the local SQLite database.
    - When signed in with Supabase configured, findings and their quoted evidence are stored in the selected workspace; original uploaded files are not uploaded by this app.
-   - Optional Claude mode sends contract text to Anthropic for extraction. Use offline mode for local-only extraction.
+   - Contract analysis uses deterministic, local regex-based extraction.
+   - Optional OpenRouter integration powers AI-based contract question answering.
 
 ---
 
@@ -73,7 +74,7 @@ clauselens/
 ├── app.py              # Streamlit web application with batch and version comparison
 ├── pipeline.py         # Pipeline coordinator (parse -> extract -> verify -> rules)
 ├── doc_parser.py       # PDF (bbox), DOCX, and TXT chunking & section parser
-├── extractor.py        # Dual extraction engines: offline regex & Claude LLM
+├── extractor.py        # Deterministic regex-based contract extraction
 ├── verifier.py         # Mathematical verbatim substring locator & trust layer
 ├── rules.py            # Deterministic policy engine, presets & vague wording sensor
 ├── report.py           # Scorecards, ReportLab PDF builder & DOCX addendum builder

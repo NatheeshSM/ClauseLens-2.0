@@ -100,7 +100,7 @@ def compare_single_contract(contract_name, chunks, policy, clauselens_res=None):
 
     if clauselens_res is None:
         t1 = time.time()
-        clauselens_res = analyze(chunks, policy, mode="offline")
+        clauselens_res = analyze(chunks, policy)
         clauselens_time_ms = (time.time() - t1) * 1000
     else:
         clauselens_time_ms = 450.0
@@ -218,7 +218,7 @@ def run_model_comparison():
         filepath = os.path.join(sample_dir, target["filename"])
         t_start = time.time()
         chunks = parse_file(filepath)
-        res = analyze(chunks, DEFAULT_POLICY, mode="offline")
+        res = analyze(chunks, DEFAULT_POLICY)
         t_elapsed = (time.time() - t_start) * 1000
 
         checks_map = {c["category"]: c["status"] for c in res["checks"]}

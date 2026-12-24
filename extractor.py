@@ -1,12 +1,9 @@
-"""Step 2: extract clause facts. Two engines with the same output shape:
-   - regex_extract(): offline, deterministic (privacy mode + test baseline + LLM fallback)
-   - llm_extract():   Anthropic API, for messy real-world wording
-Output: list of findings {type, chunk_id, quote, value:{...}}"""
+"""Step 2: Extract contract facts using deterministic regex rules.
 
-import json
-import os
+Output: list of findings {type, chunk_id, quote, value}.
+"""
+
 import re
-
 WORDS = {
     "zero": 0,
     "one": 1,
@@ -203,35 +200,3 @@ def regex_extract(chunks):
                 )
 
     return out
-
-
-SYSTEM = """You extract contract facts. Return ONLY JSON: a list of objects
-{"type": "payment|renewal|liability|jurisdiction", "chunk_id": "<id from input>", "quote": "<verbatim text copied from that chunk>",
- "value": {
-   payment:      {"days": int, "clock_starts": "invoice"|"approval"|"receipt"},
-   renewal:      {"renews": bool, "notice_days": int or null},
-   liability:    {"capped": bool},
-   jurisdiction: {"location": str}
- }}
-Rules:
-- Quote must be VERBATIM from the text. Never summarise or rephrase.
-- Convert written numbers to integers. Convert months to days (1 month = 30 days).
-- If a clause is absent, omit it. Never guess."""
-
-
-def llm_extract(chunks):
-    from anthropic import Anthropic
-
-    client = Anthropic()
-    payload = [{"chunk_id": c.chunk_id, "text": c.text} for c in chunks]
-    resp = client.messages.create(
-        model=os.getenv("CLAUSELENS_MODEL", "claude-sonnet-5-5"),
-        max_tokens=4000,
-        temperature=0,
-        system=SYSTEM,
-        messages=[{"role": "user", "content": json.dumps(payload)}],
-    )
-    txt = resp.content[0].text
-    if "```" in txt:
-        txt = txt.split("```")[1].lstrip("json\n")
-    return json.loads(txt)

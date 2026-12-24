@@ -432,21 +432,12 @@ def sidebar_policy():
             "check_advanced_risks": adv_risks,
         }
 
-        st.markdown("---")
-        st.markdown("### 🧠 Extraction Engine")
-        mode = st.radio(
-            "Engine Mode",
-            ["offline", "llm"],
-            format_func=lambda m: "🔒 Offline Regex (100% Private, Zero Cloud Data)" if m == "offline" else "⚡ Claude LLM (Anthropic API)",
-            index=0,
-        )
-
         if cloud.is_configured():
             st.caption("Contracts are parsed locally. When signed in, verified findings are stored in your Supabase workspace.")
         else:
             st.caption("Offline mode processes all documents locally on your machine.")
 
-    return policy, mode
+    return policy
 
 
 def render_header(run=None):
@@ -525,7 +516,7 @@ def pdf_view(data, active_flag):
 # TAB 1: AUDIT WORKSPACE (ANALYZE)
 # ==============================================================================
 
-def render_analyze_tab(policy, mode, cloud_context=None):
+def render_analyze_tab(policy, cloud_context=None):
     st.markdown("#### 1. Upload Contract for Audit")
     st.caption("Emoji key: 🔴 High risk / Fail · 🟠 Medium risk / Warning · 🟡 Low risk · 🟢 Pass")
 
@@ -566,15 +557,15 @@ def render_analyze_tab(policy, mode, cloud_context=None):
             with open(tmp_path, "wb") as f:
                 f.write(curr_data)
             chunks = parse_file(tmp_path)
-            temp_res = analyze(chunks, DEFAULT_POLICY, "offline")
+            temp_res = analyze(chunks, DEFAULT_POLICY)
             inferred = infer_policy_from_example(temp_res["findings"])
             st.session_state["inferred_policy"] = inferred
             st.success("Extracted baseline policy from contract example!")
 
     active_policy = st.session_state.get("inferred_policy", policy)
-
-    # Cache / Execution key
-    run_hash = hashlib.md5(curr_data + json.dumps(active_policy, sort_keys=True).encode() + mode.encode()).hexdigest()
+    run_hash = hashlib.md5(
+        curr_data + json.dumps(active_policy, sort_keys=True).encode()
+        ).hexdigest()
 
     if st.session_state.get("last_run_hash") != run_hash:
         tmp_dir = tempfile.mkdtemp()
@@ -588,8 +579,8 @@ def render_analyze_tab(policy, mode, cloud_context=None):
             st.error(f"Error parsing contract file: {e}")
             return
 
-        with st.spinner(f"Analyzing {curr_name} via {mode} engine..."):
-            res = analyze(chunks, active_policy, mode)
+        with st.spinner(f"Analyzing {curr_name} using regex extraction..."):
+            res = analyze(chunks, active_policy)
             aid = db.save_analysis(curr_name, chunks, res, active_policy)
 
         st.session_state["last_run_hash"] = run_hash
@@ -1292,14 +1283,14 @@ def persist_cloud_review(run, cloud_context):
         st.warning(f"This analysis is available locally, but could not be saved to the team workspace: {error}")
 
 
-def analyze_uploaded_contract(filename, data, policy, mode, cloud_context=None):
+def analyze_uploaded_contract(filename, data, policy, cloud_context=None):
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_path = os.path.join(temp_dir, os.path.basename(filename))
         with open(temp_path, "wb") as contract_file:
             contract_file.write(data)
 
         chunks = parse_file(temp_path)
-        result = analyze(chunks, policy, mode)
+        result = analyze(chunks, policy)
         analysis_id = db.save_analysis(filename, chunks, result, policy)
 
     run = {
@@ -1315,7 +1306,7 @@ def analyze_uploaded_contract(filename, data, policy, mode, cloud_context=None):
     return run
 
 
-def render_batch_compare_tab(policy, mode, cloud_context=None):
+def render_batch_compare_tab(policy,cloud_context=None):
     st.markdown("### Batch Review & Version Comparison")
     st.caption("Analyze multiple contracts under the selected policy, then compare two versions.")
 
@@ -1701,7 +1692,7 @@ def render_benchmark_tab():
                             with open(tmp_path, "wb") as f:
                                 f.write(uploaded.getvalue())
                             chunks = parse_file(tmp_path)
-                            c_res = analyze(chunks, DEFAULT_POLICY, mode="offline")
+                            c_res = analyze(chunks, DEFAULT_POLICY)
                             c_comp = compare_single_contract(uploaded.name, chunks, DEFAULT_POLICY, c_res)
                             batch_comp_results.append(c_comp)
                     except Exception as e:
@@ -1758,8 +1749,7 @@ def main():
     cloud_context = get_cloud_context()
     if cloud.is_configured() and cloud_context is None:
         return
-
-    policy, mode = sidebar_policy()
+    policy = sidebar_policy()
     render_header()
 
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
@@ -1772,13 +1762,13 @@ def main():
     ])
 
     with tab1:
-        render_analyze_tab(policy, mode, cloud_context)
+        render_analyze_tab(policy,cloud_context)
 
     with tab2:
         render_portfolio_tab()
 
     with tab3:
-        render_batch_compare_tab(policy, mode, cloud_context)
+        render_batch_compare_tab(policy,cloud_context)
 
     with tab4:
         render_negotiation_tab()

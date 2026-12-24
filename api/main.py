@@ -193,7 +193,7 @@ def analyze_contract(file: UploadFile = File(...)):
             temp_path = temp_file.name
 
         chunks = parse_file(temp_path)
-        result = analyze(chunks, DEFAULT_POLICY, mode="offline")
+        result = analyze(chunks, DEFAULT_POLICY)
         analysis_id = db.save_analysis(
             filename,
             chunks,
