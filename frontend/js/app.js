@@ -1,7 +1,9 @@
 
 // ClauseLens 2.0 - Frontend application
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = window.location.port === "5500"
+    ? "http://127.0.0.1:8000"
+    : "";
 
 const elements = {
     form: document.getElementById("upload-form"),

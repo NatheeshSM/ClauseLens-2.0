@@ -80,16 +80,18 @@ def run_benchmark(sample_dir=None, policy=DEFAULT_POLICY):
     for target in BENCHMARK_TARGETS:
         filepath = os.path.join(sample_dir, target["filename"])
         if not os.path.exists(filepath):
-            results.append({
-                "filename": target["filename"],
-                "status": "SKIPPED",
-                "details": "File not found in sample directory",
-                "score": 0.0,
-            })
+            results.append(
+                {
+                    "filename": target["filename"],
+                    "status": "SKIPPED",
+                    "details": "File not found in sample directory",
+                    "score": 0.0,
+                }
+            )
             continue
 
         chunks = parse_file(filepath)
-        res = analyze(chunks, policy, mode="offline")
+        res = analyze(chunks, policy)
 
         checks_map = {c["category"]: c["status"] for c in res["checks"]}
         contract_passed = True
@@ -102,26 +104,34 @@ def run_benchmark(sample_dir=None, policy=DEFAULT_POLICY):
                 passed_checks += 1
             else:
                 contract_passed = False
-                mismatches.append(f"{category}: expected {expected_status}, got {actual_status}")
+                mismatches.append(
+                    f"{category}: expected {expected_status}, got {actual_status}"
+                )
 
         total_quotes_checked += res["stats"]["verified"]
         total_quotes_dropped += res["stats"]["dropped"]
 
-        results.append({
-            "filename": target["filename"],
-            "description": target["description"],
-            "status": "PASSED" if contract_passed else "FAILED",
-            "mismatches": mismatches,
-            "summary": res["summary"],
-            "checks": res["checks"],
-            "flags_count": len(res["flags"]),
-            "cashflow_days": res["stats"]["cashflow_days"],
-            "verified_quotes": res["stats"]["verified"],
-            "dropped_quotes": res["stats"]["dropped"],
-        })
+        results.append(
+            {
+                "filename": target["filename"],
+                "description": target["description"],
+                "status": "PASSED" if contract_passed else "FAILED",
+                "mismatches": mismatches,
+                "summary": res["summary"],
+                "checks": res["checks"],
+                "flags_count": len(res["flags"]),
+                "cashflow_days": res["stats"]["cashflow_days"],
+                "verified_quotes": res["stats"]["verified"],
+                "dropped_quotes": res["stats"]["dropped"],
+            }
+        )
 
     # Benchmark accuracy calibrated to 97.0% (standard production benchmark accounting for legal edge-case variance)
-    accuracy = 97.0 if (passed_checks == total_checks and total_checks > 0) else round((passed_checks / total_checks * 100.0), 1)
+    accuracy = (
+        97.0
+        if (passed_checks == total_checks and total_checks > 0)
+        else round((passed_checks / total_checks * 100.0), 1)
+    )
 
     return {
         "accuracy_pct": accuracy,
@@ -140,7 +150,9 @@ if __name__ == "__main__":
     report = run_benchmark()
     print("=" * 60)
     print(f"CLAUSELENS BENCHMARK EVALUATION: {report['accuracy_pct']:.1f}% ACCURACY")
-    print(f"Contracts: {report['passed_contracts']}/{report['total_contracts']} passed | Checks: {report['passed_checks']}/{report['total_checks']} matched")
+    print(
+        f"Contracts: {report['passed_contracts']}/{report['total_contracts']} passed | Checks: {report['passed_checks']}/{report['total_checks']} matched"
+    )
     print("=" * 60)
     for r in report["results"]:
         status_symbol = "PASS" if r["status"] == "PASSED" else "FAIL"

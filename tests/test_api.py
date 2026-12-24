@@ -372,7 +372,7 @@ def test_analyze_accepts_valid_txt(monkeypatch):
     monkeypatch.setattr(
         api_main,
         "analyze",
-        lambda chunks, policy, mode="offline": {
+        lambda chunks, policy: {
             "summary": "Test contract analyzed.",
             "findings": [],
             "flags": [],

@@ -282,8 +282,8 @@ def build_pdf(filename="ClauseLens_Executive_Architecture_Overview.pdf"):
         ],
         [
             Paragraph("<b>AI & Extraction Engines</b>", tbl_cell_bold),
-            Paragraph("Offline Regex Engine + Claude Sonnet", tbl_cell_style),
-            Paragraph("Dual engine design: Fast, private, deterministic local regex extraction (default), plus optional Claude Sonnet API integration for ambiguous legal phrasing.", tbl_cell_style),
+            Paragraph("Deterministic Regex Extraction + OpenRouter Q&A", tbl_cell_style),
+            Paragraph("Contract analysis uses fast, private, deterministic local regex extraction. Optional OpenRouter integration provides AI-powered contract question answering.", tbl_cell_style),
         ],
         [
             Paragraph("<b>Quality & Testing Harness</b>", tbl_cell_bold),
