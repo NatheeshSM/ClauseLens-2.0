@@ -8,3 +8,21 @@ dist/
 .pytest_cache/
 *.db
 
+
+# Environment files
+.env.*
+!.env.example
+
+# SQLite database files
+*.sqlite
+*.sqlite3
+
+# Python testing and coverage
+.coverage
+htmlcov/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

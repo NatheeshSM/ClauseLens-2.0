@@ -1,15 +1,23 @@
 """Risk report: one row per target clause with your rule vs the contract's value,
 plus PDF report export and DOCX negotiation addendum generation."""
 
+from email import policy
 import html
 import io
 from datetime import datetime
+
 
 CATEGORIES = [
     ("payment", "Payment"),
     ("renewal", "Auto-renewal"),
     ("liability", "Liability"),
     ("jurisdiction", "Jurisdiction"),
+]
+
+ADVANCED_CATEGORIES = [
+    ("ip_ownership", "IP Rights"),
+    ("non_compete", "Non-Compete"),
+    ("termination", "Termination"),
 ]
 
 
@@ -24,12 +32,21 @@ def _rule_text(key, p):
     elif not isinstance(allowed_jur, list):
         allowed_jur = [str(allowed_jur)]
 
-    return {
-        "payment": f"≤ {max_pay} days",
-        "renewal": "No auto-renewal" if not allow_renew else f"Cancel notice ≤ {max_notice} days",
+    rules = {
+        "payment": f"<= {max_pay} days",
+        "renewal": (
+            "No auto-renewal"
+            if not allow_renew
+            else f"Cancel notice <= {max_notice} days"
+        ),
         "liability": "Must be capped" if req_cap else "No requirement",
         "jurisdiction": ", ".join(str(j) for j in allowed_jur),
-    }[key]
+        "ip_ownership": "Retain background IP and portfolio rights",
+        "non_compete": "No restrictive non-compete",
+        "termination": "Notice and payment for work completed",
+    }
+
+    return rules[key]
 
 
 def _contract_text(key, items):
@@ -51,69 +68,114 @@ def _contract_text(key, items):
             else:
                 parts.append("Payment specified")
         return " / ".join(dict.fromkeys(parts)) if parts else "Not found"
+    if key == "jurisdiction":
+        return (
+            ", ".join(
+                dict.fromkeys(
+                    str(i.get("value", {}).get("location", ""))
+                    for i in items
+                    if i.get("value", {}).get("location")
+                )
+            )
+            or "Not found"
+        )
+
+    advanced_descriptions = {
+        "ip_ownership": "Broad IP ownership transfer detected",
+        "non_compete": "Restrictive non-compete detected",
+        "termination": "Termination clause detected",
+    }
+
     if key == "liability":
-        return "Unlimited / uncapped" if any(not i.get("value", {}).get("capped") for i in items) else "Capped"
-    return ", ".join(dict.fromkeys(str(i.get("value", {}).get("location", "")) for i in items if i.get("value", {}).get("location"))) or "Not found"
+        liability_items = [i for i in items if "capped" in i.get("value", {})]
+
+        if not liability_items:
+            return "Not found"
+
+        if any(i.get("value", {}).get("capped") is False for i in liability_items):
+            return "Unlimited / uncapped"
+
+        return "Capped"
+
+    return advanced_descriptions.get(key, "Not found") if items else "Not detected"
 
 
 def build_checks(findings, flags, policy):
     rows = []
-    for key, label in CATEGORIES:
+
+    categories = list(CATEGORIES)
+
+    if policy.get("check_advanced_risks", False):
+        categories.extend(ADVANCED_CATEGORIES)
+
+    for key, label in categories:
         items = [f for f in findings if f["type"] == key]
 
-        fl = []
-        for f in flags:
-            cat = getattr(f, "category", "")
-            rule = getattr(f, "rule", "").lower()
-            if cat == label:
-                fl.append(f)
-            elif key == "payment" and ("payment" in rule or "invoice" in rule):
-                fl.append(f)
-            elif key == "renewal" and ("auto" in rule or "renewal" in rule):
-                fl.append(f)
-            elif key == "liability" and ("liability" in rule or "indemn" in rule):
-                fl.append(f)
-            elif key == "jurisdiction" and ("jurisdiction" in rule or "governing law" in rule or "court" in rule):
-                fl.append(f)
+        # Match flags to their compliance category.
+        fl = [f for f in flags if getattr(f, "category", "") == label]
 
-        # Unique flags for this category
+        # Unique flags for this category.
         seen = set()
         uniq_fl = []
+
         for f in fl:
             k = (getattr(f, "rule", ""), getattr(f, "message", ""))
             if k not in seen:
                 seen.add(k)
                 uniq_fl.append(f)
 
-        status = "FAIL" if any(getattr(f, "kind", "") in ("CONFLICT", "MISSING") for f in uniq_fl) else "WARN" if uniq_fl else "PASS"
+        status = (
+            "FAIL"
+            if any(getattr(f, "kind", "") in ("CONFLICT", "MISSING") for f in uniq_fl)
+            else "WARN"
+            if uniq_fl
+            else "PASS"
+        )
+
         contract_desc = _contract_text(key, items)
+
         if not items and any(getattr(f, "kind", "") == "MISSING" for f in uniq_fl):
             contract_desc = "Not found (Missing)"
 
-        rows.append({
-            "category": label,
-            "rule": _rule_text(key, policy),
-            "contract": contract_desc,
-            "status": status,
-            "flags": len(uniq_fl),
-        })
+        rows.append(
+            {
+                "category": label,
+                "rule": _rule_text(key, policy),
+                "contract": contract_desc,
+                "status": status,
+                "flags": len(uniq_fl),
+            }
+        )
+
     return rows
 
 
 def summarize(checks):
     n = sum(c["status"] != "PASS" for c in checks)
-    return f"{n} of {len(checks)} clause types need action before signing" if n else "All clause types pass your rules"
+    return (
+        f"{n} of {len(checks)} clause types need action before signing"
+        if n
+        else "All clause types pass your rules"
+    )
 
 
 # ==============================================================================
 # PDF Audit Report Generator (ReportLab)
 # ==============================================================================
 
+
 def generate_pdf_report(run_data):
     """Build a professional, branded PDF risk audit report."""
     from reportlab.lib.pagesizes import letter
     from reportlab.lib import colors
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
+    from reportlab.platypus import (
+        SimpleDocTemplate,
+        Paragraph,
+        Spacer,
+        Table,
+        TableStyle,
+        HRFlowable,
+    )
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 
     buf = io.BytesIO()
@@ -159,15 +221,35 @@ def generate_pdf_report(run_data):
         leading=11.5,
         textColor=colors.HexColor("#334155"),
     )
-    badge_pass = ParagraphStyle("PassBadge", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.HexColor("#15803d"))
-    badge_fail = ParagraphStyle("FailBadge", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.HexColor("#b91c1c"))
-    badge_warn = ParagraphStyle("WarnBadge", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.HexColor("#b45309"))
+    badge_pass = ParagraphStyle(
+        "PassBadge",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8.5,
+        textColor=colors.HexColor("#15803d"),
+    )
+    badge_fail = ParagraphStyle(
+        "FailBadge",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8.5,
+        textColor=colors.HexColor("#b91c1c"),
+    )
+    badge_warn = ParagraphStyle(
+        "WarnBadge",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8.5,
+        textColor=colors.HexColor("#b45309"),
+    )
 
     story = []
 
     # Header Banner
     story.append(Paragraph("CLAUSELENS · CONTRACT AUDIT REPORT", subtitle_style))
-    story.append(Paragraph("Verifiable Legal Risk & Compliance Assessment", title_style))
+    story.append(
+        Paragraph("Verifiable Legal Risk & Compliance Assessment", title_style)
+    )
     story.append(Spacer(1, 4))
 
     doc_name = run_data.get("name", "Contract Document")
@@ -182,7 +264,15 @@ def generate_pdf_report(run_data):
     )
     story.append(Paragraph(meta_text, subtitle_style))
     story.append(Spacer(1, 8))
-    story.append(HRFlowable(width="100%", thickness=1.5, color=colors.HexColor("#7c5cff"), spaceBefore=4, spaceAfter=10))
+    story.append(
+        HRFlowable(
+            width="100%",
+            thickness=1.5,
+            color=colors.HexColor("#7c5cff"),
+            spaceBefore=4,
+            spaceAfter=10,
+        )
+    )
 
     # Executive Summary Card
     failing = any(c.get("status") != "PASS" for c in run_data.get("checks", []))
@@ -197,42 +287,60 @@ def generate_pdf_report(run_data):
         body_style,
     )
     summary_box = Table([[summary_para]], colWidths=[530])
-    summary_box.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), card_bg),
-        ("BOX", (0, 0), (-1, -1), 1, card_border),
-        ("TOPPADDING", (0, 0), (-1, -1), 8),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-        ("LEFTPADDING", (0, 0), (-1, -1), 10),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-    ]))
+    summary_box.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), card_bg),
+                ("BOX", (0, 0), (-1, -1), 1, card_border),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+            ]
+        )
+    )
     story.append(summary_box)
     story.append(Spacer(1, 12))
 
     # Policy Check Matrix Table
     story.append(Paragraph("1. Policy Compliance Matrix", h2_style))
     checks = run_data.get("checks", [])
-    matrix_data = [["Clause Category", "Your Rule Policy", "Contract Term", "Status", "Flags"]]
+    matrix_data = [
+        ["Clause Category", "Your Rule Policy", "Contract Term", "Status", "Flags"]
+    ]
     for ck in checks:
-        st_style = badge_fail if ck["status"] == "FAIL" else badge_warn if ck["status"] == "WARN" else badge_pass
-        matrix_data.append([
-            Paragraph(f"<b>{ck['category']}</b>", body_style),
-            Paragraph(ck["rule"], body_style),
-            Paragraph(ck["contract"], body_style),
-            Paragraph(ck["status"], st_style),
-            Paragraph(str(ck.get("flags", 0)), body_style),
-        ])
+        st_style = (
+            badge_fail
+            if ck["status"] == "FAIL"
+            else badge_warn
+            if ck["status"] == "WARN"
+            else badge_pass
+        )
+        matrix_data.append(
+            [
+                Paragraph(f"<b>{ck['category']}</b>", body_style),
+                Paragraph(ck["rule"], body_style),
+                Paragraph(ck["contract"], body_style),
+                Paragraph(ck["status"], st_style),
+                Paragraph(str(ck.get("flags", 0)), body_style),
+            ]
+        )
 
     table = Table(matrix_data, colWidths=[95, 140, 195, 60, 40])
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, 0), 8.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
-        ("ALIGN", (3, 0), (4, -1), "CENTER"),
-    ]))
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, 0), 8.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                ("ALIGN", (3, 0), (4, -1), "CENTER"),
+            ]
+        )
+    )
     story.append(table)
     story.append(Spacer(1, 14))
 
@@ -240,52 +348,105 @@ def generate_pdf_report(run_data):
     story.append(Paragraph("2. Flagged Risks & Verbatim Contract Evidence", h2_style))
     flags = run_data.get("flags", [])
     if not flags:
-        story.append(Paragraph("No risk flags or policy violations detected.", body_style))
+        story.append(
+            Paragraph("No risk flags or policy violations detected.", body_style)
+        )
     else:
-        findings_data = [["Sev.", "Issue & Rule", "Verbatim Quoted Text & Location", "Recommended Fix"]]
+        findings_data = [
+            [
+                "Sev.",
+                "Issue & Rule",
+                "Verbatim Quoted Text & Location",
+                "Recommended Fix",
+            ]
+        ]
         for f in flags:
-            sev = f.get("severity") if isinstance(f, dict) else getattr(f, "severity", "Low")
+            sev = (
+                f.get("severity")
+                if isinstance(f, dict)
+                else getattr(f, "severity", "Low")
+            )
             rule = f.get("rule") if isinstance(f, dict) else getattr(f, "rule", "")
             msg = f.get("message") if isinstance(f, dict) else getattr(f, "message", "")
             quote = f.get("quote") if isinstance(f, dict) else getattr(f, "quote", "")
-            sugg = f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", "")
+            sugg = (
+                f.get("suggestion")
+                if isinstance(f, dict)
+                else getattr(f, "suggestion", "")
+            )
             p = f.get("page") if isinstance(f, dict) else getattr(f, "page", 1)
             sec = f.get("section") if isinstance(f, dict) else getattr(f, "section", "")
 
             if isinstance(f, dict) and f.get("dismissed"):
                 continue
-            sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", ""))
+            sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (
+                f.get("suggestion")
+                if isinstance(f, dict)
+                else getattr(f, "suggestion", "")
+            )
 
-            sev_style = badge_fail if sev == "High" else badge_warn if sev == "Medium" else badge_pass
+            sev_style = (
+                badge_fail
+                if sev == "High"
+                else badge_warn
+                if sev == "Medium"
+                else badge_pass
+            )
             loc_str = f"Page {p}" + (f", Sec. {sec}" if sec else "")
-            quote_cell = Paragraph(f"<i>“{html.escape(quote[:180])}{'...' if len(quote)>180 else ''}”</i><br/><font color='#64748b' size='7.5'>Verified from {loc_str}</font>" if quote else "<i>[Clause Absent from Contract]</i>", body_style)
+            quote_cell = Paragraph(
+                f"<i>“{html.escape(quote[:180])}{'...' if len(quote) > 180 else ''}”</i><br/><font color='#64748b' size='7.5'>Verified from {loc_str}</font>"
+                if quote
+                else "<i>[Clause Absent from Contract]</i>",
+                body_style,
+            )
 
-            findings_data.append([
-                Paragraph(sev, sev_style),
-                Paragraph(f"<b>{html.escape(rule)}</b><br/><font size='7.5'>{html.escape(msg)}</font>", body_style),
-                quote_cell,
-                Paragraph(f"<b>Suggested wording:</b><br/>{html.escape(sugg)}", body_style),
-            ])
+            findings_data.append(
+                [
+                    Paragraph(sev, sev_style),
+                    Paragraph(
+                        f"<b>{html.escape(rule)}</b><br/><font size='7.5'>{html.escape(msg)}</font>",
+                        body_style,
+                    ),
+                    quote_cell,
+                    Paragraph(
+                        f"<b>Suggested wording:</b><br/>{html.escape(sugg)}", body_style
+                    ),
+                ]
+            )
 
         f_table = Table(findings_data, colWidths=[40, 150, 190, 150])
-        f_table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, 0), 8.5),
-            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
-            ("TOPPADDING", (0, 0), (-1, -1), 5),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ]))
+        f_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, 0), 8.5),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ]
+            )
+        )
         story.append(f_table)
 
     story.append(Spacer(1, 16))
-    story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#cbd5e1"), spaceBefore=4, spaceAfter=8))
-    story.append(Paragraph(
-        "<b>Disclaimer:</b> ClauseLens is an automated contract intelligence tool for risk identification and negotiation alignment. "
-        "It does not provide formal legal representation or binding legal counsel.",
-        subtitle_style,
-    ))
+    story.append(
+        HRFlowable(
+            width="100%",
+            thickness=0.5,
+            color=colors.HexColor("#cbd5e1"),
+            spaceBefore=4,
+            spaceAfter=8,
+        )
+    )
+    story.append(
+        Paragraph(
+            "<b>Disclaimer:</b> ClauseLens is an automated contract intelligence tool for risk identification and negotiation alignment. "
+            "It does not provide formal legal representation or binding legal counsel.",
+            subtitle_style,
+        )
+    )
 
     doc.build(story)
     return buf.getvalue()
@@ -294,6 +455,7 @@ def generate_pdf_report(run_data):
 # ==============================================================================
 # DOCX Redline Counter-Proposal & Addendum Generator
 # ==============================================================================
+
 
 def generate_counter_proposal_docx(run_data):
     """Build a formal .docx contract amendment addendum ready to send to the client."""
@@ -304,10 +466,10 @@ def generate_counter_proposal_docx(run_data):
     doc = docx.Document()
 
     # Style definitions
-    normal_style = doc.styles['Normal']
-    normal_style.font.name = 'Calibri'
+    normal_style = doc.styles["Normal"]
+    normal_style.font.name = "Calibri"
     normal_style.font.size = Pt(11)
-    normal_style.font.color.rgb = RGBColor(0x1e, 0x29, 0x3b)
+    normal_style.font.color.rgb = RGBColor(0x1E, 0x29, 0x3B)
 
     # Document Header
     p_title = doc.add_paragraph()
@@ -315,7 +477,7 @@ def generate_counter_proposal_docx(run_data):
     run_t = p_title.add_run("PROPOSED CONTRACT AMENDMENT & NEGOTIATION ADDENDUM")
     run_t.bold = True
     run_t.font.size = Pt(16)
-    run_t.font.color.rgb = RGBColor(0x0f, 0x17, 0x2a)
+    run_t.font.color.rgb = RGBColor(0x0F, 0x17, 0x2A)
 
     doc_name = run_data.get("name", "Original Contract")
     date_str = datetime.now().strftime("%B %d, %Y")
@@ -323,7 +485,7 @@ def generate_counter_proposal_docx(run_data):
     p_sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run_sub = p_sub.add_run(f"Regarding: {doc_name} · Date: {date_str}")
     run_sub.font.size = Pt(10)
-    run_sub.font.color.rgb = RGBColor(0x64, 0x74, 0x8b)
+    run_sub.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
 
     doc.add_paragraph()
 
@@ -340,14 +502,22 @@ def generate_counter_proposal_docx(run_data):
     # Clauses
     flags = run_data.get("flags", [])
     if not flags:
-        doc.add_paragraph("All terms in the reviewed agreement align with standard policy. No modifications are requested.")
+        doc.add_paragraph(
+            "All terms in the reviewed agreement align with standard policy. No modifications are requested."
+        )
     else:
-        active_flags = [f for f in flags if not (isinstance(f, dict) and f.get("dismissed"))]
+        active_flags = [
+            f for f in flags if not (isinstance(f, dict) and f.get("dismissed"))
+        ]
         for idx, f in enumerate(active_flags, 1):
             rule = f.get("rule") if isinstance(f, dict) else getattr(f, "rule", "")
             msg = f.get("message") if isinstance(f, dict) else getattr(f, "message", "")
             quote = f.get("quote") if isinstance(f, dict) else getattr(f, "quote", "")
-            sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", ""))
+            sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (
+                f.get("suggestion")
+                if isinstance(f, dict)
+                else getattr(f, "suggestion", "")
+            )
             p_num = f.get("page") if isinstance(f, dict) else getattr(f, "page", 1)
             sec = f.get("section") if isinstance(f, dict) else getattr(f, "section", "")
 
@@ -356,14 +526,14 @@ def generate_counter_proposal_docx(run_data):
             h = doc.add_heading(level=2)
             run_h = h.add_run(f"Item {idx}: {rule}")
             run_h.font.size = Pt(13)
-            run_h.font.color.rgb = RGBColor(0x7c, 0x5c, 0xff)
+            run_h.font.color.rgb = RGBColor(0x7C, 0x5C, 0xFF)
 
             # Original text
             if quote:
                 p_curr = doc.add_paragraph()
                 r_c_lbl = p_curr.add_run("Current Agreement Language (" + loc + "): ")
                 r_c_lbl.bold = True
-                p_curr.add_run(f'“{quote}”')
+                p_curr.add_run(f"“{quote}”")
 
             # Issue
             p_issue = doc.add_paragraph()
@@ -375,9 +545,9 @@ def generate_counter_proposal_docx(run_data):
             p_prop = doc.add_paragraph()
             r_p_lbl = p_prop.add_run("Proposed Replacement Language: ")
             r_p_lbl.bold = True
-            r_p_txt = p_prop.add_run(f'“{sugg}”')
+            r_p_txt = p_prop.add_run(f"“{sugg}”")
             r_p_txt.italic = True
-            r_p_txt.font.color.rgb = RGBColor(0x0f, 0x76, 0x6e)
+            r_p_txt.font.color.rgb = RGBColor(0x0F, 0x76, 0x6E)
 
             doc.add_paragraph()
 
@@ -401,6 +571,7 @@ def generate_counter_proposal_docx(run_data):
 # Markdown Counter-Proposal
 # ==============================================================================
 
+
 def generate_counter_proposal_markdown(run_data):
     """Generate a clean markdown email and redline text for quick copying."""
     doc_name = run_data.get("name", "the agreement")
@@ -421,19 +592,23 @@ def generate_counter_proposal_markdown(run_data):
         if isinstance(f, dict) and f.get("dismissed"):
             continue
         rule = f.get("rule") if isinstance(f, dict) else getattr(f, "rule", "")
-        sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", ""))
+        sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (
+            f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", "")
+        )
         lines.append(f"> • **{rule}**: {sugg}")
 
-    lines.extend([
-        ">",
-        "> Please let me know if these proposed revisions work for your team so we can finalize and execute.",
-        ">",
-        "> Best regards,",
-        "> [Your Name / Company]",
-        "",
-        "---",
-        "### Redline Clause Amendments",
-    ])
+    lines.extend(
+        [
+            ">",
+            "> Please let me know if these proposed revisions work for your team so we can finalize and execute.",
+            ">",
+            "> Best regards,",
+            "> [Your Name / Company]",
+            "",
+            "---",
+            "### Redline Clause Amendments",
+        ]
+    )
 
     idx = 1
     for f in flags:
@@ -441,11 +616,13 @@ def generate_counter_proposal_markdown(run_data):
             continue
         rule = f.get("rule") if isinstance(f, dict) else getattr(f, "rule", "")
         quote = f.get("quote") if isinstance(f, dict) else getattr(f, "quote", "")
-        sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", ""))
+        sugg = (f.get("custom_suggestion") if isinstance(f, dict) else None) or (
+            f.get("suggestion") if isinstance(f, dict) else getattr(f, "suggestion", "")
+        )
         lines.append(f"#### {idx}. {rule}")
         if quote:
-            lines.append(f"- **Current Language**: *\"{quote}\"*")
-        lines.append(f"- **Proposed Amendment**: **\"{sugg}\"**\n")
+            lines.append(f'- **Current Language**: *"{quote}"*')
+        lines.append(f'- **Proposed Amendment**: **"{sugg}"**\n')
         idx += 1
 
     return "\n".join(lines)

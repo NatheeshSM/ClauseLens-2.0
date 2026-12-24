@@ -1,5 +1,4 @@
-"""SQLite persistence layer for ClauseLens.
-Stores documents, parsed chunks, findings, analyses, and flags locally (zero telemetry)."""
+"""ClauseLens SQLite database operations."""
 
 import json
 import os
@@ -7,10 +6,15 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 
-DB_PATH = os.getenv("CLAUSELENS_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "clauselens.db"))
+
+DB_PATH = os.getenv(
+    "CLAUSELENS_DB",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "clauselens.db"),
+)
+
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS documents(
+CREATE TABLE IF NOT EXISTS documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     filename TEXT,
     created_at TEXT,
@@ -18,7 +22,7 @@ CREATE TABLE IF NOT EXISTS documents(
     full_text TEXT
 );
 
-CREATE TABLE IF NOT EXISTS chunks(
+CREATE TABLE IF NOT EXISTS chunks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     doc_id INTEGER,
     chunk_id TEXT,
@@ -27,11 +31,10 @@ CREATE TABLE IF NOT EXISTS chunks(
     char_start INTEGER,
     source TEXT,
     bbox TEXT,
-    text TEXT,
-    FOREIGN KEY(doc_id) REFERENCES documents(id) ON DELETE CASCADE
+    text TEXT
 );
 
-CREATE TABLE IF NOT EXISTS findings(
+CREATE TABLE IF NOT EXISTS findings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     doc_id INTEGER,
     type TEXT,
@@ -40,11 +43,10 @@ CREATE TABLE IF NOT EXISTS findings(
     char_start INTEGER,
     char_end INTEGER,
     page INTEGER,
-    value_json TEXT,
-    FOREIGN KEY(doc_id) REFERENCES documents(id) ON DELETE CASCADE
+    value_json TEXT
 );
 
-CREATE TABLE IF NOT EXISTS analyses(
+CREATE TABLE IF NOT EXISTS analyses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     doc_id INTEGER,
     created_at TEXT,
@@ -52,11 +54,10 @@ CREATE TABLE IF NOT EXISTS analyses(
     policy_json TEXT,
     stats_json TEXT,
     summary TEXT,
-    checks_json TEXT,
-    FOREIGN KEY(doc_id) REFERENCES documents(id) ON DELETE CASCADE
+    checks_json TEXT
 );
 
-CREATE TABLE IF NOT EXISTS flags(
+CREATE TABLE IF NOT EXISTS flags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     analysis_id INTEGER,
     severity TEXT,
@@ -67,193 +68,390 @@ CREATE TABLE IF NOT EXISTS flags(
     quote TEXT,
     page INTEGER,
     section TEXT,
-    flag_json TEXT,
-    FOREIGN KEY(analysis_id) REFERENCES analyses(id) ON DELETE CASCADE
+    flag_json TEXT
+);
+CREATE TABLE IF NOT EXISTS chunk_embeddings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id INTEGER NOT NULL,
+    chunk_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    embedding_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(doc_id, chunk_id, model)
 );
 
-CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id);
-CREATE INDEX IF NOT EXISTS idx_findings_doc ON findings(doc_id);
-CREATE INDEX IF NOT EXISTS idx_analyses_doc ON analyses(doc_id);
-CREATE INDEX IF NOT EXISTS idx_flags_analysis ON flags(analysis_id);
+CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_document
+ON chunk_embeddings(doc_id);
+
+CREATE INDEX IF NOT EXISTS idx_flags_analysis
+ON flags(analysis_id);
+
 """
 
 
 def _conn():
-    c = sqlite3.connect(DB_PATH)
-    c.row_factory = sqlite3.Row
-    c.execute("PRAGMA foreign_keys = ON")
-    c.executescript(SCHEMA)
-    return c
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.executescript(SCHEMA)
+    return connection
 
 
 def save_analysis(filename, chunks, res, policy):
     now = datetime.now().isoformat(timespec="seconds")
+
     from doc_parser import full_text
 
-    with closing(_conn()) as c, c:
-        doc = c.execute(
-            "INSERT INTO documents(filename, created_at, pages, full_text) VALUES (?,?,?,?)",
-            (filename, now, max((getattr(x, "page", 1) for x in chunks), default=1), full_text(chunks)),
-        ).lastrowid
-
-        c.executemany(
-            "INSERT INTO chunks(doc_id, chunk_id, page, section, char_start, source, bbox, text) VALUES (?,?,?,?,?,?,?,?)",
-            [
-                (
-                    doc,
-                    getattr(x, "chunk_id", ""),
-                    getattr(x, "page", 1),
-                    getattr(x, "section", ""),
-                    getattr(x, "char_start", 0),
-                    getattr(x, "source", "text"),
-                    json.dumps(getattr(x, "bbox", [])),
-                    getattr(x, "text", ""),
-                )
-                for x in chunks
-            ],
-        )
-
-        c.executemany(
-            "INSERT INTO findings(doc_id, type, chunk_id, quote, char_start, char_end, page, value_json) VALUES (?,?,?,?,?,?,?,?)",
-            [
-                (
-                    doc,
-                    f.get("type", ""),
-                    f.get("chunk_id", ""),
-                    f.get("quote", ""),
-                    f.get("char_start", 0),
-                    f.get("char_end", 0),
-                    f.get("page", 1),
-                    json.dumps(f.get("value", {})),
-                )
-                for f in res.get("findings", [])
-            ],
-        )
-
-        aid = c.execute(
-            "INSERT INTO analyses(doc_id, created_at, mode, policy_json, stats_json, summary, checks_json) VALUES (?,?,?,?,?,?,?)",
+    with closing(_conn()) as connection, connection:
+        document_id = connection.execute(
+            """
+            INSERT INTO documents(filename, created_at, pages, full_text)
+            VALUES (?, ?, ?, ?)
+            """,
             (
-                doc,
+                filename,
                 now,
-                res.get("stats", {}).get("mode", "offline"),
-                json.dumps(policy),
-                json.dumps(res.get("stats", {})),
-                res.get("summary", ""),
-                json.dumps(res.get("checks", [])),
+                max((chunk.page for chunk in chunks), default=1),
+                full_text(chunks),
             ),
         ).lastrowid
 
-        flag_rows = []
-        for f in res.get("flags", []):
-            f_dict = f.to_dict() if hasattr(f, "to_dict") else dict(f)
-            flag_rows.append((
-                aid,
-                f_dict.get("severity", "Low"),
-                f_dict.get("kind", "Issue"),
-                f_dict.get("category", ""),
-                f_dict.get("rule", ""),
-                f_dict.get("message", ""),
-                f_dict.get("quote", ""),
-                f_dict.get("page", 1),
-                f_dict.get("section", ""),
-                json.dumps(f_dict),
-            ))
-
-        c.executemany(
-            "INSERT INTO flags(analysis_id, severity, kind, category, rule, message, quote, page, section, flag_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            flag_rows,
+        connection.executemany(
+            """
+            INSERT INTO chunks(
+                doc_id, chunk_id, page, section,
+                char_start, source, bbox, text
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    document_id,
+                    chunk.chunk_id,
+                    chunk.page,
+                    chunk.section,
+                    getattr(chunk, "char_start", 0),
+                    getattr(chunk, "source", "text"),
+                    json.dumps(getattr(chunk, "bbox", [])),
+                    chunk.text,
+                )
+                for chunk in chunks
+            ],
         )
 
-    return aid
+        connection.executemany(
+            """
+            INSERT INTO findings(
+                doc_id, type, chunk_id, quote,
+                char_start, char_end, page, value_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    document_id,
+                    finding["type"],
+                    finding["chunk_id"],
+                    finding["quote"],
+                    finding.get("char_start", 0),
+                    finding.get("char_end", 0),
+                    finding.get("page", 0),
+                    json.dumps(finding.get("value", {})),
+                )
+                for finding in res["findings"]
+            ],
+        )
+
+        analysis_id = connection.execute(
+            """
+            INSERT INTO analyses(
+                doc_id, created_at, mode,
+                policy_json, stats_json, summary, checks_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                document_id,
+                now,
+                res["stats"]["mode"],
+                json.dumps(policy),
+                json.dumps(res["stats"]),
+                res["summary"],
+                json.dumps(res["checks"]),
+            ),
+        ).lastrowid
+
+        connection.executemany(
+            """
+            INSERT INTO flags(
+                analysis_id, severity, kind, category,
+                rule, message, quote, page, section, flag_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    analysis_id,
+                    flag.severity,
+                    flag.kind,
+                    flag.category,
+                    flag.rule,
+                    flag.message,
+                    flag.quote,
+                    flag.page,
+                    flag.section,
+                    json.dumps(flag.to_dict()),
+                )
+                for flag in res["flags"]
+            ],
+        )
+
+    return analysis_id
 
 
 def list_analyses(search=""):
     sql = """
-        SELECT a.id, d.filename, a.created_at, a.summary, a.mode,
-               (SELECT COUNT(*) FROM flags f WHERE f.analysis_id=a.id AND f.severity='High') AS high_flags,
-               (SELECT COUNT(*) FROM flags f WHERE f.analysis_id=a.id) AS total_flags
+        SELECT
+            a.id,
+            d.filename,
+            a.created_at,
+            a.summary,
+            (
+                SELECT COUNT(*)
+                FROM flags f
+                WHERE f.analysis_id = a.id
+                AND f.severity = 'High'
+            ) AS high_flags
         FROM analyses a
-        JOIN documents d ON d.id=a.doc_id
+        JOIN documents d ON d.id = a.doc_id
     """
+
     args = []
-    if search.strip():
+
+    if search and search.strip():
         like = f"%{search.strip()}%"
-        sql += """ WHERE d.filename LIKE ? OR d.full_text LIKE ? OR a.id IN
-                   (SELECT analysis_id FROM flags WHERE quote LIKE ? OR rule LIKE ? OR message LIKE ?)"""
+        sql += """
+            WHERE d.filename LIKE ?
+            OR d.full_text LIKE ?
+            OR a.id IN (
+                SELECT analysis_id
+                FROM flags
+                WHERE quote LIKE ?
+                OR rule LIKE ?
+                OR message LIKE ?
+            )
+        """
         args = [like] * 5
 
-    sql += " ORDER BY a.id DESC"
+    with closing(_conn()) as connection:
+        rows = connection.execute(
+            sql + " ORDER BY a.id DESC",
+            args,
+        ).fetchall()
 
-    with closing(_conn()) as c:
-        return [dict(r) for r in c.execute(sql, args)]
+        return [dict(row) for row in rows]
 
 
-def load_analysis(aid):
-    with closing(_conn()) as c:
-        a = c.execute(
-            "SELECT a.*, d.filename FROM analyses a JOIN documents d ON d.id=a.doc_id WHERE a.id=?",
+def get_document_id(analysis_id):
+    """Get the document ID associated with a saved analysis."""
+
+    with closing(_conn()) as connection:
+        row = connection.execute(
+            "SELECT doc_id FROM analyses WHERE id = ?",
+            (analysis_id,),
+        ).fetchone()
+
+        return row["doc_id"] if row else None
+
+def load_analysis_context(aid):
+    """Load only the document metadata and chunks needed for retrieval."""
+
+    with closing(_conn()) as connection:
+        analysis = connection.execute(
+            """
+            SELECT a.doc_id, d.filename
+            FROM analyses a
+            JOIN documents d ON d.id = a.doc_id
+            WHERE a.id = ?
+            """,
             (aid,),
         ).fetchone()
-        if not a:
+
+        if analysis is None:
             return None
 
         chunks = [
             {
-                "chunk_id": r["chunk_id"],
-                "page": r["page"],
-                "section": r["section"],
-                "text": r["text"],
-                "char_start": r["char_start"],
-                "source": r["source"],
-                "bbox": json.loads(r["bbox"]),
+                "chunk_id": row["chunk_id"],
+                "page": row["page"],
+                "section": row["section"],
+                "text": row["text"],
+                "char_start": row["char_start"],
+                "source": row["source"],
+                "bbox": json.loads(row["bbox"] or "[]"),
             }
-            for r in c.execute("SELECT * FROM chunks WHERE doc_id=? ORDER BY id", (a["doc_id"],))
-        ]
-
-        flags = [
-            json.loads(r["flag_json"])
-            for r in c.execute("SELECT flag_json FROM flags WHERE analysis_id=? ORDER BY id", (aid,))
+            for row in connection.execute(
+                "SELECT * FROM chunks WHERE doc_id = ? ORDER BY id",
+                (analysis["doc_id"],),
+            )
         ]
 
     return {
         "aid": aid,
-        "name": a["filename"],
-        "created_at": a["created_at"],
-        "summary": a["summary"],
-        "policy": json.loads(a["policy_json"]),
-        "stats": json.loads(a["stats_json"]),
-        "checks": json.loads(a["checks_json"]),
+        "doc_id": analysis["doc_id"],
+        "name": analysis["filename"],
+        "chunks": chunks,
+    }
+def load_analysis(aid):
+    with closing(_conn()) as connection:
+        analysis = connection.execute(
+            """
+            SELECT a.*, d.filename
+            FROM analyses a
+            JOIN documents d ON d.id = a.doc_id
+            WHERE a.id = ?
+            """,
+            (aid,),
+        ).fetchone()
+
+        if analysis is None:
+            return None
+
+        chunks = [
+            {
+                "chunk_id": row["chunk_id"],
+                "page": row["page"],
+                "section": row["section"],
+                "text": row["text"],
+                "char_start": row["char_start"],
+                "source": row["source"],
+                "bbox": json.loads(row["bbox"] or "[]"),
+            }
+            for row in connection.execute(
+                "SELECT * FROM chunks WHERE doc_id = ? ORDER BY id",
+                (analysis["doc_id"],),
+            )
+        ]
+
+        flags = [
+            json.loads(row["flag_json"])
+            for row in connection.execute(
+                """
+                SELECT flag_json
+                FROM flags
+                WHERE analysis_id = ?
+                ORDER BY id
+                """,
+                (aid,),
+            )
+        ]
+
+        findings = [
+            {
+                "id": row["id"],
+                "type": row["type"],
+                "chunk_id": row["chunk_id"],
+                "quote": row["quote"],
+                "char_start": row["char_start"],
+                "char_end": row["char_end"],
+                "page": row["page"],
+                "value": json.loads(row["value_json"] or "{}"),
+            }
+            for row in connection.execute(
+                """
+                SELECT *
+                FROM findings
+                WHERE doc_id = ?
+                ORDER BY id
+                """,
+                (analysis["doc_id"],),
+            )
+        ]
+
+    return {
+        "aid": aid,
+        "name": analysis["filename"],
+        "created_at": analysis["created_at"],
+        "summary": analysis["summary"],
+        "policy": json.loads(analysis["policy_json"]),
+        "stats": json.loads(analysis["stats_json"]),
+        "checks": json.loads(analysis["checks_json"]),
         "chunks": chunks,
         "flags": flags,
+        "findings": findings,
         "data": None,
     }
 
 
 def delete_analysis(aid):
-    with closing(_conn()) as c, c:
-        row = c.execute("SELECT doc_id FROM analyses WHERE id=?", (aid,)).fetchone()
-        if row:
-            doc_id = row["doc_id"]
-            c.execute("DELETE FROM analyses WHERE id=?", (aid,))
-            c.execute("DELETE FROM documents WHERE id=?", (doc_id,))
-            return True
-    return False
+    with closing(_conn()) as connection, connection:
+        analysis = connection.execute(
+            "SELECT doc_id FROM analyses WHERE id = ?",
+            (aid,),
+        ).fetchone()
+
+        if analysis is None:
+            return False
+
+        document_id = analysis["doc_id"]
+        connection.execute(
+            "DELETE FROM chunk_embeddings WHERE doc_id = ?",
+            (document_id,),
+        )
+
+        connection.execute(
+            "DELETE FROM flags WHERE analysis_id = ?",
+            (aid,),
+        )
+
+        connection.execute(
+            "DELETE FROM analyses WHERE id = ?",
+            (aid,),
+        )
+
+        connection.execute(
+            "DELETE FROM findings WHERE doc_id = ?",
+            (document_id,),
+        )
+
+        connection.execute(
+            "DELETE FROM chunks WHERE doc_id = ?",
+            (document_id,),
+        )
+
+        connection.execute(
+            "DELETE FROM documents WHERE id = ?",
+            (document_id,),
+        )
+
+    return True
 
 
 def get_portfolio_stats():
-    with closing(_conn()) as c:
-        total_docs = c.execute("SELECT COUNT(*) AS c FROM documents").fetchone()["c"]
-        total_analyses = c.execute("SELECT COUNT(*) AS c FROM analyses").fetchone()["c"]
-        total_flags = c.execute("SELECT COUNT(*) AS c FROM flags").fetchone()["c"]
-        high_flags = c.execute("SELECT COUNT(*) AS c FROM flags WHERE severity='High'").fetchone()["c"]
-        med_flags = c.execute("SELECT COUNT(*) AS c FROM flags WHERE severity='Medium'").fetchone()["c"]
-        low_flags = c.execute("SELECT COUNT(*) AS c FROM flags WHERE severity='Low'").fetchone()["c"]
+    with closing(_conn()) as connection:
+        total_documents = connection.execute(
+            "SELECT COUNT(*) FROM documents"
+        ).fetchone()[0]
+
+        total_analyses = connection.execute("SELECT COUNT(*) FROM analyses").fetchone()[
+            0
+        ]
+
+        severity_rows = connection.execute(
+            """
+            SELECT severity, COUNT(*) AS count
+            FROM flags
+            GROUP BY severity
+            """
+        ).fetchall()
+
+        severity_counts = {row["severity"]: row["count"] for row in severity_rows}
 
     return {
-        "total_docs": total_docs,
+        "total_documents": total_documents,
         "total_analyses": total_analyses,
-        "total_flags": total_flags,
-        "high_flags": high_flags,
-        "med_flags": med_flags,
-        "low_flags": low_flags,
+        "high_flags": severity_counts.get("High", 0),
+        "medium_flags": severity_counts.get("Medium", 0),
+        "low_flags": severity_counts.get("Low", 0),
+        "total_flags": sum(severity_counts.values()),
     }

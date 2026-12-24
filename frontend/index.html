@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>ClauseLens | Contract Intelligence Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+</head>
+
+<body>
+  <div class="app-shell">
+    <header class="masthead">
+      <a class="brand" href="#dashboard" aria-label="ClauseLens home"><span
+          class="brand-mark">⌕</span><span><b>ClauseLens</b><small>CONTRACT INTELLIGENCE · PLATFORM
+            2.0</small></span></a>
+      <div class="document-title"><strong id="masthead-filename">CONTRACT INTELLIGENCE WORKSPACE</strong><span
+          id="masthead-subtitle">UPLOAD AN AGREEMENT TO BEGIN REVIEW</span></div>
+      <div class="header-status">
+        <span class="status-chip"><i class="pulse"></i> AI ENGINE: <b id="api-status">CHECKING</b></span>
+        <span class="status-chip score-chip"><i></i><b id="header-risk-score">—</b> / 100 <span
+            id="header-risk-label">AWAITING REVIEW</span></span>
+        <span class="status-chip audit-chip">✓ <b id="header-audit-status">NOT AUDITED</b></span>
+        <small id="header-time">READY</small>
+      </div>
+    </header>
+
+    <main id="dashboard" class="workspace">
+      <aside class="left-rail">
+        <div class="panel-title">
+          <div>
+            <h2>CLAUSE CONSTELLATION</h2>
+            <p>Spatial interactive node map / network visualization</p>
+          </div><span class="micro-tag">LIVE MAP</span>
+        </div>
+        <div class="constellation-card">
+          <div class="graph-tools"><button type="button" id="graph-reset"
+              aria-label="Reset constellation">⚙</button><button type="button" id="graph-expand"
+              aria-label="Expand constellation">⛶</button></div>
+          <svg id="constellation-graph" viewBox="0 0 300 390" role="img" aria-label="Clause relationship network">
+            <g class="graph-links">
+              <path
+                d="M55 130 L110 72 L225 105 L260 220 L180 330 L95 280 L55 130 M110 72 L170 165 L225 105 M55 130 L170 165 L260 220 M95 280 L170 165 L180 330 M225 105 L180 330" />
+            </g>
+            <g class="graph-node muted-node">
+              <circle cx="55" cy="130" r="4" />
+              <circle cx="170" cy="165" r="5" />
+              <circle cx="260" cy="220" r="4" />
+              <circle cx="95" cy="280" r="5" />
+              <circle cx="180" cy="330" r="5" />
+            </g>
+            <g class="graph-node node-amber">
+              <circle cx="110" cy="72" r="11" />
+              <circle cx="110" cy="72" r="4" />
+            </g>
+            <g class="graph-node node-green">
+              <circle cx="225" cy="105" r="14" />
+              <circle cx="225" cy="105" r="6" />
+            </g>
+            <g class="graph-labels"><text x="92" y="51">Liability</text><text x="188" y="88">Indemnification</text><text
+                x="18" y="188">Intellectual</text><text x="18" y="202">Property</text><text x="68"
+                y="306">Termination</text><text x="190" y="354">Governing Law</text></g>
+          </svg>
+          <div class="graph-empty" id="graph-empty">Upload a contract to map its detected clause relationships.</div>
+        </div>
+        <div class="rail-stats">
+          <div><span>RISK PROFILE:</span><strong id="rail-risk-profile">— · PENDING</strong></div>
+          <div><span>CLAUSES TOTAL:</span><strong id="rail-clause-total">—</strong></div>
+          <div><span>CRITICAL REVIEWS:</span><strong id="rail-critical-total">—</strong></div>
+        </div>
+        <div class="rail-note"><span class="green-dot"></span> Evidence-first analysis · Human review always</div>
+      </aside>
+
+      <section class="center-stage">
+        <div class="stage-heading">
+          <div><span class="eyebrow">OPTICAL CONTRACT REVIEW</span>
+            <h1 id="stage-heading">Tactile Document &amp; Optical Lens</h1>
+            <p id="stage-subheading">Upload a contract to inspect clauses, evidence and risk signals.</p>
+          </div>
+          <span class="stage-index">01 / REVIEW</span>
+        </div>
+        <section class="document-scene" id="document-scene">
+          <div class="paper paper-back paper-back-two"></div>
+          <div class="paper paper-back paper-back-one"></div>
+          <article class="paper paper-front">
+            <div class="paper-topline"><span>CLAUSELENS · DOCUMENT VIEW</span><span id="paper-page">PAGE —</span></div>
+            <div class="paper-placeholder" id="paper-placeholder">
+              <div class="paper-emblem">⌕</div>
+              <h2>Your agreement, in focus.</h2>
+              <p>ClauseLens maps contractual obligations, deadlines and risk signals against the supplied document.</p>
+              <div class="paper-rule"></div>
+              <div class="skeleton-line wide"></div>
+              <div class="skeleton-line"></div>
+              <div class="skeleton-line medium"></div>
+              <div class="paper-section">READY FOR DOCUMENT</div>
+              <p class="paper-small">Select a PDF, DOCX or TXT file below to begin an evidence-grounded review.</p>
+            </div>
+            <div id="paper-evidence" class="paper-evidence hidden"></div>
+            <div class="paper-footer"><span>PRIVATE WORKSPACE</span><span>HUMAN REVIEW REQUIRED</span></div>
+          </article>
+          <div class="lens-orb" id="lens-orb">
+            <div class="lens-ring"><span class="lens-number" id="lens-score">—</span><small
+                id="lens-label">PENDING</small></div><span class="lens-caption">RISK INDEX</span>
+          </div>
+          <div class="diff-callout" id="diff-callout"><span>CLAUSE REVIEW</span><b>Evidence lens is ready</b>
+            <p>Once a contract is analyzed, verified excerpts and detected risks will appear here.</p><button
+              type="button" id="focus-evidence">Focus evidence ↗</button>
+          </div>
+        </section>
+
+        <section class="upload-module" id="upload-section">
+          <div class="upload-module-head">
+            <div><span class="eyebrow">NEW REVIEW</span>
+              <h2>Bring a contract into focus</h2>
+              <p>PDF, DOCX or TXT · Maximum file size 15 MB</p>
+            </div><span class="upload-step">01 / UPLOAD</span>
+          </div>
+          <form id="upload-form">
+            <label class="drop-zone" id="drop-zone" for="contract-file"><span class="upload-symbol">↑</span><strong>Drop
+                your contract here</strong><span>or <em>browse files</em></span><span class="file-info"
+                id="file-info">No file selected</span></label>
+            <input type="file" id="contract-file" accept=".pdf,.docx,.txt" hidden>
+            <div class="upload-actions"><span>Files are processed by your configured ClauseLens backend.</span><button
+                class="primary-button" type="submit" id="analyze-button">Analyze contract <b>→</b></button></div>
+          </form>
+          <div class="error-message" id="error-message" role="alert"></div>
+        </section>
+        <section class="loading-card hidden" id="loading-card">
+          <div class="spinner"></div>
+          <div><strong>Analyzing your contract...</strong>
+            <p>Extracting clauses and evaluating policy risks.</p>
+          </div>
+        </section>
+        <div class="stage-foot"><span>CLAUSELENS 2.0</span><span>Evidence traceability · Secure local
+            workflow</span><span id="stage-file-state">NO DOCUMENT LOADED</span></div>
+      </section>
+
+      <aside class="right-rail">
+        <section class="density-section">
+          <div class="panel-title">
+            <div>
+              <h2>CLAUSE DENSITY MATRIX</h2>
+              <p>A visual map of detected review signals</p>
+            </div><span class="micro-tag">RISK MAP</span>
+          </div>
+          <div class="density-visual">
+            <div class="density-y-labels"><span>HIGH</span><span>MED</span><span>LOW</span><span>—</span></div>
+            <div class="density-grid" id="density-grid" aria-label="Risk density visualization"></div>
+            <div class="density-radial" id="density-radial">
+              <div class="radial-core"><strong id="density-total">—</strong><small>FINDINGS</small></div>
+            </div>
+          </div>
+          <div class="density-legend"><span><i class="dot-high"></i> High</span><span><i class="dot-med"></i>
+              Medium</span><span><i class="dot-low"></i> Low</span></div>
+        </section>
+        <section class="critical-section">
+          <div class="critical-heading">
+            <h2>CRITICAL CLAUSES</h2><span id="critical-count">AWAITING DATA</span>
+          </div>
+          <div id="critical-clauses" class="critical-list">
+            <div class="critical-empty">Your highest-priority findings will appear here after analysis.</div>
+          </div>
+        </section>
+        <section class="rail-quick-actions">
+          <button type="button" data-target="search-panel"><span>⌕</span> Evidence search</button>
+          <button type="button" data-target="qna-panel"><span>✧</span> AI companion</button>
+        </section>
+      </aside>
+    </main>
+
+    <nav class="tool-dock" aria-label="Workspace tools">
+      <button type="button" data-action="focus"><span>⌗</span><small>Focus Mode</small></button>
+      <button type="button" data-action="upload"><span>◎</span><small>Optical Scan</small></button>
+      <button type="button" data-action="constellation"><span>✣</span><small>Constellation Map</small></button>
+      <button type="button" data-action="search"><span>▤</span><small>Diff Inspector</small></button>
+      <button type="button" data-action="pdf"><span>↓</span><small>Export Ledger</small></button>
+      <button type="button" data-action="command"><span>⌘</span><small>Command Palette</small></button>
+      <button type="button" data-action="qna"><span>☏</span><small>AI Chat Companion</small></button>
+    </nav>
+<!-- Portfolio Overview -->
+<section class="portfolio-section" id="portfolio-section">
+    <div class="portfolio-heading">
+        <div>
+            <span class="eyebrow">YOUR WORKSPACE</span>
+            <h2>Portfolio Overview</h2>
+            <p>Overview of all analyzed contracts and detected risks.</p>
+        </div>
+        <span id="portfolio-status">LIVE DATABASE</span>
+    </div>
+
+    <div class="portfolio-grid">
+        <article class="portfolio-card">
+            <span>TOTAL DOCUMENTS</span>
+            <strong id="portfolio-documents">—</strong>
+        </article>
+
+        <article class="portfolio-card">
+            <span>TOTAL ANALYSES</span>
+            <strong id="portfolio-analyses">—</strong>
+        </article>
+
+        <article class="portfolio-card">
+            <span>HIGH-SEVERITY FLAGS</span>
+            <strong id="portfolio-high">—</strong>
+        </article>
+
+        <article class="portfolio-card">
+            <span>MEDIUM-SEVERITY FLAGS</span>
+            <strong id="portfolio-medium">—</strong>
+        </article>
+
+        <article class="portfolio-card">
+            <span>LOW-SEVERITY FLAGS</span>
+            <strong id="portfolio-low">—</strong>
+        </article>
+
+        <article class="portfolio-card">
+            <span>TOTAL RISK FLAGS</span>
+            <strong id="portfolio-total">—</strong>
+        </article>
+    </div>
+</section>
+    <!-- Contract Library -->
+    <section class="library-section" id="library-section">
+      <div class="library-heading">
+        <div>
+          <span class="eyebrow">YOUR DOCUMENTS</span>
+          <h2>Contract Library</h2>
+          <p>Access and manage your previously analyzed agreements.</p>
+        </div>
+        <button type="button" id="refresh-library" class="secondary-button">
+          ↻ Refresh
+        </button>
+      </div>
+
+      <div class="library-toolbar">
+        <input type="search" id="library-search" placeholder="Search contracts...">
+        <span id="library-count">Loading contracts...</span>
+      </div>
+
+      <div id="library-list" class="library-list">
+        <p class="empty-state">Loading your contract library...</p>
+      </div>
+    </section>
+
+    <section class="below-workspace" id="results-section">
+      <div class="results-heading">
+        <div><span class="eyebrow">ANALYSIS RESULTS</span>
+          <h2 id="result-filename">Contract review</h2>
+          <p id="result-date"></p>
+        </div><span class="result-badge" id="result-status">Completed</span>
+      </div>
+      <div class="workspace-metrics" aria-label="Contract analysis overview">
+        <article><span>REVIEW STATUS</span><strong id="workspace-review-status">ANALYSIS
+            READY</strong><small>Evidence-grounded review</small></article>
+        <article><span>TOTAL FINDINGS</span><strong id="workspace-findings">—</strong><small>Detected risk
+            signals</small></article>
+        <article><span>HIGH SEVERITY</span><strong id="workspace-high">—</strong><small>Requires attention</small>
+        </article>
+        <article><span>VERIFIED QUOTES</span><strong id="workspace-verified">—</strong><small>Traceable
+            evidence</small></article>
+      </div>
+      <div class="summary-card"><span>✧</span>
+        <div><b>EXECUTIVE SUMMARY</b>
+          <p id="summary-text">Analysis summary will appear here.</p>
+        </div>
+      </div>
+      <div class="legacy-stats" aria-hidden="true"><span id="stat-findings"></span><span id="stat-high"></span><span
+          id="stat-medium"></span><span id="stat-verified"></span></div>
+      <div class="detail-grid">
+        <section class="detail-panel" id="search-panel">
+          <div class="panel-title">
+            <div>
+              <h2>Evidence search</h2>
+              <p>Find relevant clauses using keywords or phrases.</p>
+            </div><span class="micro-tag">RETRIEVAL</span>
+          </div>
+          <form id="search-form" class="search-form"><input type="search" id="search-query"
+              placeholder="Search payment, liability, termination..." maxlength="500" required><button
+              class="primary-button" type="submit" id="search-button">Search</button></form>
+          <div id="search-status" class="search-status" aria-live="polite"></div>
+          <div id="search-results" class="search-results">
+            <p class="empty-state">Enter a search term to find relevant clauses.</p>
+          </div>
+        </section>
+        <section class="detail-panel" id="qna-panel">
+          <div class="panel-title">
+            <div>
+              <h2>AI chat companion</h2>
+              <p>Ask questions and receive evidence-backed answers.</p>
+            </div><span class="micro-tag">CONTRACT Q&amp;A</span>
+          </div>
+          <div class="qna-toolbar"><button type="button" id="qna-clear-button" class="secondary-button">Clear
+              conversation</button></div>
+          <form id="qna-form" class="qna-form"><input type="text" id="qna-question"
+              placeholder="Ask a question about this agreement..." maxlength="500" required><button
+              class="primary-button" type="submit" id="qna-button">Ask</button></form>
+          <div id="qna-status" class="search-status" aria-live="polite"></div>
+          <div id="qna-answer" class="qna-answer" aria-live="polite">
+            <p class="empty-state">Ask a question to understand the terms of your contract.</p>
+          </div>
+          <div id="qna-citations" class="qna-citations"></div>
+        </section>
+      </div>
+      <section class="detail-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Policy compliance matrix</h2>
+            <p>Contract clauses evaluated against your configured policy.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Your policy</th>
+                <th>Contract term</th>
+                <th>Status</th>
+                <th>Flags</th>
+              </tr>
+            </thead>
+            <tbody id="checks-body">
+              <tr>
+                <td colspan="5">No results yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="detail-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Risk findings</h2>
+            <p>Detected issues, supporting evidence and proposed amendments.</p>
+          </div><span class="count-pill" id="flag-count">0 findings</span>
+        </div>
+        <div id="findings-list" class="findings-list">
+          <p class="empty-state">No findings available.</p>
+        </div>
+      </section>
+      <section class="detail-panel">
+        <div class="panel-title">
+          <div>
+            <h2>Detected clauses</h2>
+            <p>Extracted information from the uploaded contract.</p>
+          </div>
+        </div>
+        <div id="clauses-list" class="clauses-list"></div>
+      </section>
+      <footer class="results-footer"><span>Review all findings carefully before making contractual decisions.</span>
+        <div class="export-actions"><button class="secondary-button" id="download-pdf-button" type="button">↓ Download
+            PDF</button><button class="secondary-button" id="download-docx-button" type="button">↓ Download
+            DOCX</button><button class="secondary-button" id="new-analysis-button" type="button">＋ New
+            analysis</button></div>
+      </footer>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="js/app.js"></script>
+</body>
+
+</html>

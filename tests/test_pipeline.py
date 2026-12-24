@@ -254,7 +254,7 @@ def test_advanced_risk_categories_appear_in_compliance_checks():
     assert "Termination" in categories
 
 
-def test_advanced_categories_are_disabled_by_default():
+def test_advanced_categories_are_enabled_by_default():
     from report import build_checks
 
     checks = build_checks(
@@ -265,9 +265,9 @@ def test_advanced_categories_are_disabled_by_default():
 
     categories = {check["category"] for check in checks}
 
-    assert "IP Rights" not in categories
-    assert "Non-Compete" not in categories
-    assert "Termination" not in categories
+    assert "IP Rights" in categories
+    assert "Non-Compete" in categories
+    assert "Termination" in categories
 
 
 def test_advanced_risks_appear_in_markdown_export():
