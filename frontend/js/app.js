@@ -91,7 +91,7 @@ async function loadContractLibrary(search = "") {
                 <p>${escapeHTML(item.summary || "No summary available.")}</p>
                 <p>
                     Analysis ID: ${item.id}
-                    Â· ${escapeHTML(item.created_at || "Date unavailable")}
+                    · ${escapeHTML(item.created_at || "Date unavailable")}
                 </p>
                 <p>High-risk findings: ${Number(item.high_flags || 0)}</p>
 
@@ -142,7 +142,7 @@ async function openSavedAnalysis(analysisId) {
     } catch (error) {
         showError(error.message || "Unable to open saved analysis.");
     }
-} 
+}
 async function deleteSavedAnalysis(analysisId) {
     const confirmed = window.confirm(
         "Are you sure you want to permanently delete this contract analysis?"
@@ -193,7 +193,7 @@ function setLoading(isLoading) {
     elements.analyzeButton.disabled = isLoading;
     elements.analyzeButton.innerHTML = isLoading
         ? "Analyzing..."
-        : 'Analyze Contract <span>â†’</span>';
+        : 'Analyze Contract <span>→</span>';
 
     elements.loading.classList.toggle("hidden", !isLoading);
 }
@@ -235,7 +235,7 @@ function selectFile(file) {
 
     selectedFile = file;
     elements.fileInfo.textContent =
-        `${file.name} Â· ${(file.size / 1024 / 1024).toFixed(2)} MB`;
+        `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`;
 
     clearError();
 }
@@ -290,12 +290,12 @@ function renderStats(data) {
     const workspaceStatus = document.getElementById("workspace-review-status");
     if (workspaceFindings) workspaceFindings.textContent = flags.length;
     if (workspaceHigh) workspaceHigh.textContent = high;
-    if (workspaceVerified) workspaceVerified.textContent = stats.verified ?? "â€”";
+    if (workspaceVerified) workspaceVerified.textContent = stats.verified ?? "—";
     if (workspaceStatus) workspaceStatus.textContent = "REVIEW COMPLETE";
     document.getElementById("stat-high").textContent = high;
     document.getElementById("stat-medium").textContent = medium;
     document.getElementById("stat-verified").textContent =
-        stats.verified ?? "â€”";
+        stats.verified ?? "—";
 
     document.getElementById("flag-count").textContent =
         `${flags.length} finding${flags.length === 1 ? "" : "s"}`;
@@ -359,7 +359,7 @@ function renderFindings(flags) {
         const location = [
             flag.page ? `Page ${flag.page}` : "",
             flag.section ? `Section ${flag.section}` : ""
-        ].filter(Boolean).join(" Â· ");
+        ].filter(Boolean).join(" · ");
 
         return `
             <article class="finding-card">
@@ -375,7 +375,7 @@ function renderFindings(flags) {
 
                 ${flag.quote ? `
                     <div class="evidence">
-                        <strong>Contract evidence ${location ? `Â· ${escapeHTML(location)}` : ""}</strong>
+                        <strong>Contract evidence ${location ? `· ${escapeHTML(location)}` : ""}</strong>
                         ${escapeHTML(flag.quote)}
                     </div>
                 ` : ""}
@@ -410,7 +410,7 @@ function renderClauses(findings) {
         } else if (value && typeof value === "object") {
             displayValue = Object.entries(value)
                 .map(([key, val]) => `${key}: ${typeof val === "object" ? JSON.stringify(val) : val}`)
-                .join(" Â· ");
+                .join(" · ");
         }
 
         return `
@@ -432,13 +432,13 @@ function renderReferenceWorkspace(data) {
     const filename = data.filename || "Uploaded contract";
 
     document.getElementById("masthead-filename").textContent = filename.toUpperCase();
-    document.getElementById("masthead-subtitle").textContent = "CONTRACT REVIEW Â· EVIDENCE-GROUNDED ANALYSIS";
+    document.getElementById("masthead-subtitle").textContent = "CONTRACT REVIEW · EVIDENCE-GROUNDED ANALYSIS";
     document.getElementById("header-risk-score").textContent = String(flags.length);
     document.getElementById("header-risk-label").textContent = "RISK FLAGS";
     document.getElementById("header-audit-status").textContent = "REVIEWED";
     document.getElementById("header-time").textContent = `ANALYZED ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
     document.getElementById("stage-heading").textContent = "Contract evidence in focus";
-    document.getElementById("stage-subheading").textContent = `${findings.length} extracted clause(s) Â· ${flags.length} risk finding(s)`;
+    document.getElementById("stage-subheading").textContent = `${findings.length} extracted clause(s) · ${flags.length} risk finding(s)`;
     document.getElementById("stage-file-state").textContent = filename.toUpperCase();
     document.getElementById("paper-page").textContent = "VERIFIED EXCERPTS";
     document.getElementById("lens-score").textContent = String(flags.length);
@@ -450,7 +450,7 @@ function renderReferenceWorkspace(data) {
             "No policy risk flags were returned. Review the extracted clauses and policy checks.";
 
     document.getElementById("rail-risk-profile").textContent =
-        `${flags.length} Â· ${high ? "HIGH PRIORITY" : medium ? "MODERATE" : "REVIEWED"}`;
+        `${flags.length} · ${high ? "HIGH PRIORITY" : medium ? "MODERATE" : "REVIEWED"}`;
     document.getElementById("rail-clause-total").textContent = String(findings.length);
     document.getElementById("rail-critical-total").textContent = String(high);
     document.getElementById("density-total").textContent = String(flags.length);
@@ -496,13 +496,13 @@ function renderReferenceWorkspace(data) {
         const severity = String(flag.severity || "Low").toLowerCase();
         const cls = ["high", "medium", "low"].includes(severity) ? `severity-${severity}` : "severity-low";
         const excerpt = flag.quote || flag.message || "No supporting excerpt returned.";
-        return `<article class="critical-item"><h3>[${String(index + 1).padStart(2, "0")}] ${escapeHTML(flag.rule || "CONTRACT FINDING").toUpperCase()}</h3><span class="severity ${cls}">${escapeHTML(flag.severity || "Low")}</span><p>${escapeHTML(excerpt.slice(0, 190))}${excerpt.length > 190 ? "â€¦" : ""}</p></article>`;
+        return `<article class="critical-item"><h3>[${String(index + 1).padStart(2, "0")}] ${escapeHTML(flag.rule || "CONTRACT FINDING").toUpperCase()}</h3><span class="severity ${cls}">${escapeHTML(flag.severity || "Low")}</span><p>${escapeHTML(excerpt.slice(0, 190))}${excerpt.length > 190 ? "…" : ""}</p></article>`;
     }).join("") : '<div class="critical-empty">No risk findings were returned by the analysis engine.</div>';
 
     const paper = document.getElementById("paper-evidence");
     const excerpts = flags.slice(0, 3);
     paper.innerHTML = excerpts.length
-        ? `<h3>${escapeHTML(filename)}</h3>${excerpts.map((flag, i) => `<article><b>SECTION ${escapeHTML(flag.section || "NOT PROVIDED")} Â· ${escapeHTML(flag.rule || "FINDING")}</b><p>${escapeHTML(flag.quote || flag.message || "Evidence unavailable.")}</p></article>`).join("")}`
+        ? `<h3>${escapeHTML(filename)}</h3>${excerpts.map((flag, i) => `<article><b>SECTION ${escapeHTML(flag.section || "NOT PROVIDED")} · ${escapeHTML(flag.rule || "FINDING")}</b><p>${escapeHTML(flag.quote || flag.message || "Evidence unavailable.")}</p></article>`).join("")}`
         : `<h3>${escapeHTML(filename)}</h3><article><b>ANALYSIS COMPLETE</b><p>No risk excerpts were returned. Consult the detected clauses and policy compliance results below.</p></article>`;
     document.getElementById("paper-placeholder").classList.add("hidden");
     paper.classList.remove("hidden");
@@ -513,7 +513,7 @@ function renderResults(data) {
     document.getElementById("result-filename").textContent =
         data.filename || "Contract review";
     document.getElementById("result-date").textContent =
-        `Analysis completed Â· ${new Date().toLocaleString()}`;
+        `Analysis completed · ${new Date().toLocaleString()}`;
     document.getElementById("result-status").textContent =
         data.status || "Completed";
     document.getElementById("summary-text").textContent =
@@ -546,8 +546,8 @@ async function downloadReport(format, button) {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
-    analysis_id: latestAnalysisData.analysis_id
-})
+                analysis_id: latestAnalysisData.analysis_id
+            })
         });
 
         if (!response.ok) {
@@ -598,7 +598,7 @@ function renderSearchResults(results) {
         const location = [
             item.page ? `Page ${item.page}` : "",
             item.section ? `Section: ${item.section}` : ""
-        ].filter(Boolean).join(" Â· ");
+        ].filter(Boolean).join(" · ");
 
         const matchedTerms = Array.isArray(item.matched_terms)
             ? item.matched_terms.join(", ")
@@ -671,7 +671,7 @@ function renderQnaConversation() {
                         citation.section
                             ? `Section: ${citation.section}`
                             : ""
-                    ].filter(Boolean).join(" Â· ");
+                    ].filter(Boolean).join(" · ");
 
                     return `
                                 <article class="qna-citation-card">
@@ -748,10 +748,8 @@ async function askCurrentContract(question) {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"
-                },body: JSON.stringify({
-                    analysis_id: latestAnalysisData.analysis_id
-                })
-                ({
+                },
+                body: JSON.stringify({
                     question,
                     history
                 })
@@ -1112,3 +1110,5 @@ document.getElementById("download-docx-button")
     });
 
 checkAPI();
+
+
