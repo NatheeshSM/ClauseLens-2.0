@@ -17,19 +17,14 @@
 
 <body>
   <div class="app-shell">
-    <header class="masthead">
-      <a class="brand" href="#dashboard" aria-label="ClauseLens home"><span
-          class="brand-mark">⌕</span><span><b>ClauseLens</b><small>CONTRACT INTELLIGENCE · PLATFORM
-            2.0</small></span></a>
-      <div class="document-title"><strong id="masthead-filename">CONTRACT INTELLIGENCE WORKSPACE</strong><span
-          id="masthead-subtitle">UPLOAD AN AGREEMENT TO BEGIN REVIEW</span></div>
-      <div class="header-status">
-        <span class="status-chip"><i class="pulse"></i> AI ENGINE: <b id="api-status">CHECKING</b></span>
-        <span class="status-chip score-chip"><i></i><b id="header-risk-score">—</b> / 100 <span
-            id="header-risk-label">AWAITING REVIEW</span></span>
-        <span class="status-chip audit-chip">✓ <b id="header-audit-status">NOT AUDITED</b></span>
-        <small id="header-time">READY</small>
-      </div>
+    <div class="demo-notice" role="alert">
+      <span class="demo-notice-label">PUBLIC DEMO</span>
+      <p>
+        <strong>Do not upload confidential or sensitive contracts.</strong>
+        This demonstration uses anonymous browser sessions and temporary
+        storage. Analysis history may disappear after a service restart.
+      </p>
+    </div>
     </header>
 
     <main id="dashboard" class="workspace">
@@ -184,49 +179,49 @@
       <button type="button" data-action="command"><span>⌘</span><small>Command Palette</small></button>
       <button type="button" data-action="qna"><span>☏</span><small>AI Chat Companion</small></button>
     </nav>
-<!-- Portfolio Overview -->
-<section class="portfolio-section" id="portfolio-section">
-    <div class="portfolio-heading">
+    <!-- Portfolio Overview -->
+    <section class="portfolio-section" id="portfolio-section">
+      <div class="portfolio-heading">
         <div>
-            <span class="eyebrow">YOUR WORKSPACE</span>
-            <h2>Portfolio Overview</h2>
-            <p>Overview of all analyzed contracts and detected risks.</p>
+          <span class="eyebrow">YOUR WORKSPACE</span>
+          <h2>Portfolio Overview</h2>
+          <p>Overview of all analyzed contracts and detected risks.</p>
         </div>
         <span id="portfolio-status">LIVE DATABASE</span>
-    </div>
+      </div>
 
-    <div class="portfolio-grid">
+      <div class="portfolio-grid">
         <article class="portfolio-card">
-            <span>TOTAL DOCUMENTS</span>
-            <strong id="portfolio-documents">—</strong>
+          <span>TOTAL DOCUMENTS</span>
+          <strong id="portfolio-documents">—</strong>
         </article>
 
         <article class="portfolio-card">
-            <span>TOTAL ANALYSES</span>
-            <strong id="portfolio-analyses">—</strong>
+          <span>TOTAL ANALYSES</span>
+          <strong id="portfolio-analyses">—</strong>
         </article>
 
         <article class="portfolio-card">
-            <span>HIGH-SEVERITY FLAGS</span>
-            <strong id="portfolio-high">—</strong>
+          <span>HIGH-SEVERITY FLAGS</span>
+          <strong id="portfolio-high">—</strong>
         </article>
 
         <article class="portfolio-card">
-            <span>MEDIUM-SEVERITY FLAGS</span>
-            <strong id="portfolio-medium">—</strong>
+          <span>MEDIUM-SEVERITY FLAGS</span>
+          <strong id="portfolio-medium">—</strong>
         </article>
 
         <article class="portfolio-card">
-            <span>LOW-SEVERITY FLAGS</span>
-            <strong id="portfolio-low">—</strong>
+          <span>LOW-SEVERITY FLAGS</span>
+          <strong id="portfolio-low">—</strong>
         </article>
 
         <article class="portfolio-card">
-            <span>TOTAL RISK FLAGS</span>
-            <strong id="portfolio-total">—</strong>
+          <span>TOTAL RISK FLAGS</span>
+          <strong id="portfolio-total">—</strong>
         </article>
-    </div>
-</section>
+      </div>
+    </section>
     <!-- Contract Library -->
     <section class="library-section" id="library-section">
       <div class="library-heading">

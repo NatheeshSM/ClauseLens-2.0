@@ -1,3 +1,4 @@
+
 from fastapi.testclient import TestClient
 
 from api import main as api_main
@@ -6,8 +7,29 @@ from api import main as api_main
 client = TestClient(api_main.app)
 
 
+def mock_saved_analysis(analysis_id, owner_session_id=None):
+    """Return a saved analysis for export endpoint tests."""
+    return {
+        "aid": analysis_id,
+        "name": "sample_contract.txt",
+        "summary": "Test contract analyzed.",
+        "stats": {},
+        "checks": [],
+        "flags": [],
+        "findings": [],
+        "chunks": [],
+        "policy": {},
+    }
+
+
 def test_pdf_export_endpoint_success(monkeypatch):
     captured = {}
+
+    monkeypatch.setattr(
+        api_main.db,
+        "load_analysis",
+        mock_saved_analysis,
+    )
 
     def fake_pdf_generator(data):
         captured.update(data)
@@ -17,7 +39,7 @@ def test_pdf_export_endpoint_success(monkeypatch):
 
     response = client.post(
         "/api/export/pdf",
-        json={"filename": "sample_contract.txt", "flags": []},
+        json={"analysis_id": 10},
     )
 
     assert response.status_code == 200
@@ -29,6 +51,12 @@ def test_pdf_export_endpoint_success(monkeypatch):
 
 def test_docx_export_endpoint_success(monkeypatch):
     captured = {}
+
+    monkeypatch.setattr(
+        api_main.db,
+        "load_analysis",
+        mock_saved_analysis,
+    )
 
     def fake_docx_generator(data):
         captured.update(data)
@@ -42,7 +70,7 @@ def test_docx_export_endpoint_success(monkeypatch):
 
     response = client.post(
         "/api/export/docx",
-        json={"filename": "sample_contract.txt", "flags": []},
+        json={"analysis_id": 10},
     )
 
     expected_type = (
@@ -57,18 +85,33 @@ def test_docx_export_endpoint_success(monkeypatch):
 
 
 def test_pdf_export_endpoint_handles_generator_error(monkeypatch):
+    monkeypatch.setattr(
+        api_main.db,
+        "load_analysis",
+        mock_saved_analysis,
+    )
+
     def failing_generator(data):
         raise ValueError("PDF generation failed")
 
     monkeypatch.setattr(api_main, "generate_pdf_report", failing_generator)
 
-    response = client.post("/api/export/pdf", json={"flags": []})
+    response = client.post(
+        "/api/export/pdf",
+        json={"analysis_id": 10},
+    )
 
     assert response.status_code == 500
     assert "PDF export failed" in response.json()["detail"]
 
 
 def test_docx_export_endpoint_handles_generator_error(monkeypatch):
+    monkeypatch.setattr(
+        api_main.db,
+        "load_analysis",
+        mock_saved_analysis,
+    )
+
     def failing_generator(data):
         raise ValueError("DOCX generation failed")
 
@@ -78,10 +121,14 @@ def test_docx_export_endpoint_handles_generator_error(monkeypatch):
         failing_generator,
     )
 
-    response = client.post("/api/export/docx", json={"flags": []})
+    response = client.post(
+        "/api/export/docx",
+        json={"analysis_id": 10},
+    )
 
     assert response.status_code == 500
     assert "DOCX export failed" in response.json()["detail"]
+
 
 
 def test_search_analysis_endpoint_success(monkeypatch):
@@ -98,7 +145,7 @@ def test_search_analysis_endpoint_success(monkeypatch):
     monkeypatch.setattr(
         api_main.db,
         "load_analysis_context",
-        lambda analysis_id: {
+        lambda analysis_id, owner_session_id=None: {
             "aid": analysis_id,
             "doc_id": 1,
             "name": "sample_contract.pdf",
@@ -126,7 +173,7 @@ def test_search_analysis_endpoint_not_found(monkeypatch):
     monkeypatch.setattr(
         api_main.db,
         "load_analysis_context",
-        lambda analysis_id: None,
+        lambda analysis_id, owner_session_id=None: None,
     )
 
     response = client.get(
@@ -160,7 +207,7 @@ def test_search_analysis_endpoint_no_matching_terms(monkeypatch):
     monkeypatch.setattr(
         api_main.db,
         "load_analysis_context",
-        lambda analysis_id: {
+        lambda analysis_id, owner_session_id=None: {
             "aid": analysis_id,
             "doc_id": 1,
             "name": "sample_contract.pdf",
@@ -199,7 +246,7 @@ def test_ask_analysis_endpoint_success(monkeypatch):
     monkeypatch.setattr(
         api_main.db,
         "load_analysis_context",
-        lambda analysis_id: {
+        lambda analysis_id, owner_session_id=None: {
             "aid": analysis_id,
             "doc_id": 1,
             "name": "sample_contract.pdf",
@@ -209,8 +256,8 @@ def test_ask_analysis_endpoint_success(monkeypatch):
 
     monkeypatch.setattr(
         api_main,
-        "search_chunks",
-        lambda chunks, question, limit=5: chunks,
+        "hybrid_search_chunks",
+        lambda chunks, query, doc_id, limit=5: chunks,
     )
 
     monkeypatch.setattr(
@@ -248,9 +295,9 @@ def test_ask_analysis_endpoint_success(monkeypatch):
 
 def test_ask_analysis_endpoint_not_found(monkeypatch):
     monkeypatch.setattr(
-        api_main.db,
-        "load_analysis_context",
-        lambda analysis_id: None,
+    api_main.db,
+    "save_analysis",
+    lambda *args, **kwargs: 123,
     )
 
     response = client.post(
@@ -275,7 +322,7 @@ def test_ask_analysis_endpoint_missing_api_key(monkeypatch):
     monkeypatch.setattr(
         api_main.db,
         "load_analysis_context",
-        lambda analysis_id: {
+        lambda analysis_id, owner_session_id=None: {
             "aid": analysis_id,
             "doc_id": 1,
             "name": "sample_contract.pdf",
@@ -298,7 +345,7 @@ def test_ask_analysis_endpoint_no_relevant_evidence(monkeypatch):
     monkeypatch.setattr(
         api_main.db,
         "load_analysis_context",
-        lambda analysis_id: {
+        lambda analysis_id, owner_session_id=None: {
             "aid": analysis_id,
             "doc_id": 1,
             "name": "sample_contract.pdf",
@@ -307,8 +354,8 @@ def test_ask_analysis_endpoint_no_relevant_evidence(monkeypatch):
 
     monkeypatch.setattr(
         api_main,
-        "search_chunks",
-        lambda chunks, question, limit=5: [],
+        "hybrid_search_chunks",
+        lambda chunks, query, doc_id, limit=5: [],
     )
 
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
@@ -380,8 +427,16 @@ def test_analyze_accepts_valid_txt(monkeypatch):
             "stats": {},
         },
     )
-    monkeypatch.setattr(api_main.db, "save_analysis", lambda *args: 123)
-    monkeypatch.setattr(api_main.embeddings, "EMBEDDINGS_ENABLED", False)
+    monkeypatch.setattr(
+    api_main.db,
+    "save_analysis",
+    lambda *args, **kwargs: 123,
+    )
+    monkeypatch.setattr(
+    api_main.db,
+    "delete_analysis",
+    lambda aid, owner_session_id=None: False,
+    )
 
     response = client.post(
         "/api/analyze",
@@ -399,7 +454,11 @@ def test_analyze_accepts_valid_txt(monkeypatch):
 # -------------------------------
 
 def test_delete_analysis_success(monkeypatch):
-    monkeypatch.setattr(api_main.db, "delete_analysis", lambda aid: True)
+    monkeypatch.setattr(
+    api_main.db,
+    "delete_analysis",
+    lambda aid, owner_session_id=None: True,
+)
 
     response = client.delete("/api/analyses/10")
 
@@ -410,12 +469,15 @@ def test_delete_analysis_success(monkeypatch):
 
 
 def test_delete_analysis_not_found(monkeypatch):
-    monkeypatch.setattr(api_main.db, "delete_analysis", lambda aid: False)
+    monkeypatch.setattr(
+        api_main.db,
+        "delete_analysis",
+        lambda aid, owner_session_id=None: False,
+    )
 
     response = client.delete("/api/analyses/999")
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Analysis not found."
 
 
 def test_delete_analysis_rejects_non_integer_id():

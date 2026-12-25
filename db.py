@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS analyses (
     policy_json TEXT,
     stats_json TEXT,
     summary TEXT,
-    checks_json TEXT
+    checks_json TEXT,
+    owner_session_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS flags (
@@ -96,10 +97,23 @@ def _conn():
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     connection.executescript(SCHEMA)
+
+    # Safely migrate existing databases.
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(analyses)")}
+
+    if "owner_session_id" not in columns:
+        connection.execute("ALTER TABLE analyses ADD COLUMN owner_session_id TEXT")
+
+    connection.execute("""
+        CREATE INDEX IF NOT EXISTS idx_analyses_owner_session
+        ON analyses(owner_session_id)
+    """)
+
+    connection.commit()
     return connection
 
 
-def save_analysis(filename, chunks, res, policy):
+def save_analysis(filename, chunks, res, policy, owner_session_id=None):
     now = datetime.now().isoformat(timespec="seconds")
 
     from doc_parser import full_text
@@ -168,9 +182,10 @@ def save_analysis(filename, chunks, res, policy):
             """
             INSERT INTO analyses(
                 doc_id, created_at, mode,
-                policy_json, stats_json, summary, checks_json
+                policy_json, stats_json, summary, checks_json,
+                owner_session_id
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 document_id,
@@ -180,6 +195,7 @@ def save_analysis(filename, chunks, res, policy):
                 json.dumps(res["stats"]),
                 res["summary"],
                 json.dumps(res["checks"]),
+                owner_session_id,
             ),
         ).lastrowid
 
@@ -211,7 +227,7 @@ def save_analysis(filename, chunks, res, policy):
     return analysis_id
 
 
-def list_analyses(search=""):
+def list_analyses(search="", owner_session_id=None):
     sql = """
         SELECT
             a.id,
@@ -228,22 +244,32 @@ def list_analyses(search=""):
         JOIN documents d ON d.id = a.doc_id
     """
 
+    conditions = []
     args = []
+
+    if owner_session_id is not None:
+        conditions.append("a.owner_session_id = ?")
+        args.append(owner_session_id)
 
     if search and search.strip():
         like = f"%{search.strip()}%"
-        sql += """
-            WHERE d.filename LIKE ?
-            OR d.full_text LIKE ?
-            OR a.id IN (
-                SELECT analysis_id
-                FROM flags
-                WHERE quote LIKE ?
-                OR rule LIKE ?
-                OR message LIKE ?
+        conditions.append("""
+            (
+                d.filename LIKE ?
+                OR d.full_text LIKE ?
+                OR a.id IN (
+                    SELECT analysis_id
+                    FROM flags
+                    WHERE quote LIKE ?
+                    OR rule LIKE ?
+                    OR message LIKE ?
+                )
             )
-        """
-        args = [like] * 5
+        """)
+        args.extend([like] * 5)
+
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
 
     with closing(_conn()) as connection:
         rows = connection.execute(
@@ -254,30 +280,38 @@ def list_analyses(search=""):
         return [dict(row) for row in rows]
 
 
-def get_document_id(analysis_id):
-    """Get the document ID associated with a saved analysis."""
+def get_document_id(analysis_id, owner_session_id=None):
+    """Get the document ID associated with an owned analysis."""
+
+    sql = "SELECT doc_id FROM analyses WHERE id = ?"
+    args = [analysis_id]
+
+    if owner_session_id is not None:
+        sql += " AND owner_session_id = ?"
+        args.append(owner_session_id)
 
     with closing(_conn()) as connection:
-        row = connection.execute(
-            "SELECT doc_id FROM analyses WHERE id = ?",
-            (analysis_id,),
-        ).fetchone()
-
+        row = connection.execute(sql, args).fetchone()
         return row["doc_id"] if row else None
 
-def load_analysis_context(aid):
-    """Load only the document metadata and chunks needed for retrieval."""
+
+def load_analysis_context(aid, owner_session_id=None):
+    """Load document metadata and chunks for an owned analysis."""
+
+    sql = """
+        SELECT a.doc_id, d.filename
+        FROM analyses a
+        JOIN documents d ON d.id = a.doc_id
+        WHERE a.id = ?
+    """
+    args = [aid]
+
+    if owner_session_id is not None:
+        sql += " AND a.owner_session_id = ?"
+        args.append(owner_session_id)
 
     with closing(_conn()) as connection:
-        analysis = connection.execute(
-            """
-            SELECT a.doc_id, d.filename
-            FROM analyses a
-            JOIN documents d ON d.id = a.doc_id
-            WHERE a.id = ?
-            """,
-            (aid,),
-        ).fetchone()
+        analysis = connection.execute(sql, args).fetchone()
 
         if analysis is None:
             return None
@@ -304,17 +338,23 @@ def load_analysis_context(aid):
         "name": analysis["filename"],
         "chunks": chunks,
     }
-def load_analysis(aid):
+
+
+def load_analysis(aid, owner_session_id=None):
+    sql = """
+        SELECT a.*, d.filename
+        FROM analyses a
+        JOIN documents d ON d.id = a.doc_id
+        WHERE a.id = ?
+    """
+    args = [aid]
+
+    if owner_session_id is not None:
+        sql += " AND a.owner_session_id = ?"
+        args.append(owner_session_id)
+
     with closing(_conn()) as connection:
-        analysis = connection.execute(
-            """
-            SELECT a.*, d.filename
-            FROM analyses a
-            JOIN documents d ON d.id = a.doc_id
-            WHERE a.id = ?
-            """,
-            (aid,),
-        ).fetchone()
+        analysis = connection.execute(sql, args).fetchone()
 
         if analysis is None:
             return None
@@ -385,42 +425,42 @@ def load_analysis(aid):
     }
 
 
-def delete_analysis(aid):
+def delete_analysis(aid, owner_session_id=None):
+    sql = "SELECT doc_id FROM analyses WHERE id = ?"
+    args = [aid]
+
+    if owner_session_id is not None:
+        sql += " AND owner_session_id = ?"
+        args.append(owner_session_id)
+
     with closing(_conn()) as connection, connection:
-        analysis = connection.execute(
-            "SELECT doc_id FROM analyses WHERE id = ?",
-            (aid,),
-        ).fetchone()
+        analysis = connection.execute(sql, args).fetchone()
 
         if analysis is None:
             return False
 
         document_id = analysis["doc_id"]
+
         connection.execute(
             "DELETE FROM chunk_embeddings WHERE doc_id = ?",
             (document_id,),
         )
-
         connection.execute(
             "DELETE FROM flags WHERE analysis_id = ?",
             (aid,),
         )
-
         connection.execute(
             "DELETE FROM analyses WHERE id = ?",
             (aid,),
         )
-
         connection.execute(
             "DELETE FROM findings WHERE doc_id = ?",
             (document_id,),
         )
-
         connection.execute(
             "DELETE FROM chunks WHERE doc_id = ?",
             (document_id,),
         )
-
         connection.execute(
             "DELETE FROM documents WHERE id = ?",
             (document_id,),
@@ -429,23 +469,54 @@ def delete_analysis(aid):
     return True
 
 
-def get_portfolio_stats():
+def get_portfolio_stats(owner_session_id=None):
     with closing(_conn()) as connection:
-        total_documents = connection.execute(
-            "SELECT COUNT(*) FROM documents"
-        ).fetchone()[0]
+        if owner_session_id is None:
+            total_documents = connection.execute(
+                "SELECT COUNT(*) FROM documents"
+            ).fetchone()[0]
 
-        total_analyses = connection.execute("SELECT COUNT(*) FROM analyses").fetchone()[
-            0
-        ]
+            total_analyses = connection.execute(
+                "SELECT COUNT(*) FROM analyses"
+            ).fetchone()[0]
 
-        severity_rows = connection.execute(
-            """
-            SELECT severity, COUNT(*) AS count
-            FROM flags
-            GROUP BY severity
-            """
-        ).fetchall()
+            severity_rows = connection.execute(
+                """
+                SELECT severity, COUNT(*) AS count
+                FROM flags
+                GROUP BY severity
+                """
+            ).fetchall()
+
+        else:
+            total_documents = connection.execute(
+                """
+                SELECT COUNT(DISTINCT a.doc_id)
+                FROM analyses a
+                WHERE a.owner_session_id = ?
+                """,
+                (owner_session_id,),
+            ).fetchone()[0]
+
+            total_analyses = connection.execute(
+                """
+                SELECT COUNT(*)
+                FROM analyses
+                WHERE owner_session_id = ?
+                """,
+                (owner_session_id,),
+            ).fetchone()[0]
+
+            severity_rows = connection.execute(
+                """
+                SELECT f.severity, COUNT(*) AS count
+                FROM flags f
+                JOIN analyses a ON a.id = f.analysis_id
+                WHERE a.owner_session_id = ?
+                GROUP BY f.severity
+                """,
+                (owner_session_id,),
+            ).fetchall()
 
         severity_counts = {row["severity"]: row["count"] for row in severity_rows}
 

@@ -196,3 +196,44 @@
         grid-template-columns: 1fr;
     }
 }
+/* Public demo privacy notice */
+.demo-notice {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 12px 20px 0;
+    padding: 12px 16px;
+    background: #fff7e8;
+    border: 1px solid #ead7b2;
+    border-left: 4px solid #bd8740;
+    border-radius: 8px;
+}
+
+.demo-notice-label {
+    flex-shrink: 0;
+    font-family: "DM Mono", monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: #94652b;
+}
+
+.demo-notice p {
+    margin: 0;
+    color: #62533e;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.demo-notice strong {
+    color: #49371f;
+}
+
+@media (max-width: 600px) {
+    .demo-notice {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 5px;
+        margin: 10px;
+    }
+}
