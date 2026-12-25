@@ -216,14 +216,19 @@ def hybrid_search_chunks(chunks, query, doc_id, limit=5):
 
         if len(chunk_vectors) != len(chunks):
             return keyword_results[:limit]
-
         semantic_results = []
+
+        # Reject weak semantic matches to prevent irrelevant results.
+        SEMANTIC_SIMILARITY_THRESHOLD = 0.30
 
         for chunk, vector in zip(chunks, chunk_vectors):
             similarity = cosine_similarity(
                 query_vector,
                 vector,
             )
+
+            if similarity < SEMANTIC_SIMILARITY_THRESHOLD:
+                continue
 
             result = dict(chunk)
             result["semantic_similarity"] = round(

@@ -33,6 +33,8 @@ let selectedFile = null;
 let latestAnalysisData = null;
 let qnaConversation = [];
 let qnaConversationAnalysisId = null;
+const initialConstellationMarkup =
+    document.getElementById("constellation-graph").innerHTML;
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, character => ({
@@ -953,7 +955,7 @@ document.querySelectorAll(".tool-dock button").forEach(button => {
             document.body.classList.toggle("focus-mode");
             showToast(document.body.classList.contains("focus-mode") ? "Focus mode enabled" : "Focus mode disabled");
         } else if (action === "command") {
-            showToast("Quick actions: Optical Scan · Evidence Search · AI Chat · Export PDF");
+            openCommandPalette();
         }
     });
 });
@@ -966,13 +968,40 @@ document.querySelectorAll("[data-target]").forEach(button => {
 document.getElementById("focus-evidence").addEventListener("click", () => {
     document.getElementById("findings-list").scrollIntoView({ behavior: "smooth", block: "center" });
 });
-document.getElementById("graph-reset").addEventListener("click", () => {
-    document.getElementById("constellation-graph").scrollIntoView({ behavior: "smooth", block: "center" });
-    showToast("Constellation view centered");
-});
 document.getElementById("graph-expand").addEventListener("click", () => {
     document.querySelector(".constellation-card").classList.toggle("graph-expanded");
 });
+// Reset the constellation graph without removing current analysis data.
+function resetConstellation() {
+    const svg = document.getElementById("constellation-graph");
+    const graphCard = document.querySelector(".constellation-card");
+
+    if (!svg) {
+        showToast("Graph not found.");
+        return;
+    }
+
+    // Restore the default graph dimensions.
+    svg.setAttribute("viewBox", "0 0 300 390");
+    svg.removeAttribute("style");
+
+    // Return the graph card to its normal size.
+    if (graphCard) {
+        graphCard.classList.remove("graph-expanded");
+    }
+
+    // Bring the graph into view.
+    svg.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+
+    showToast("Constellation view reset");
+}
+
+// Register Graph Reset only once.
+document.getElementById("graph-reset")
+    .addEventListener("click", resetConstellation);
 function showToast(message) {
     const toast = document.getElementById("toast");
     toast.textContent = message;
@@ -1032,7 +1061,31 @@ document.getElementById("library-search")
     .addEventListener("input", event => {
         loadContractLibrary(event.target.value);
     });
+// Handle Contract Library actions using event delegation.
+document.getElementById("library-list")
+    .addEventListener("click", async event => {
+        const openButton = event.target.closest(".open-analysis");
+        const deleteButton = event.target.closest(".delete-analysis");
 
+        if (openButton) {
+            const analysisId = Number(openButton.dataset.id);
+
+            if (Number.isInteger(analysisId) && analysisId > 0) {
+                await openSavedAnalysis(analysisId);
+            }
+
+            return;
+        }
+
+        if (deleteButton) {
+            const analysisId = Number(deleteButton.dataset.id);
+
+            if (Number.isInteger(analysisId) && analysisId > 0) {
+                await deleteSavedAnalysis(analysisId);
+                await loadPortfolioStats();
+            }
+        }
+    });
 // Load saved contracts and portfolio statistics.
 loadContractLibrary();
 loadPortfolioStats();

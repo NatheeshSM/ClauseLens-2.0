@@ -1,11 +1,16 @@
 import os
 import tempfile
 import logging
-import embeddings
+import io
+import zipfile
 
 from dotenv import load_dotenv
 
+# Load environment variables before importing modules that read them.
 load_dotenv()
+
+import embeddings
+
 logger = logging.getLogger("clauselens.api")
 
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
@@ -22,8 +27,6 @@ from report import generate_counter_proposal_docx, generate_pdf_report
 from retrieval import search_chunks, hybrid_search_chunks
 from qna import answer_contract_question
 from rules import DEFAULT_POLICY
-import io
-import zipfile
 
 
 app = FastAPI(
@@ -38,8 +41,8 @@ app.add_middleware(
         "http://127.0.0.1:5500",
     ],
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type"],
 )
 ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt"}
 MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB
@@ -445,7 +448,7 @@ def get_analysis_history(q: str = Query(default="", max_length=200)):
 @app.get("/api/analyses/{analysis_id}")
 def get_saved_analysis(analysis_id: int):
     """Retrieve a previously saved contract analysis."""
-    analysis = db.load_analysis_context(analysis_id)
+    analysis = db.load_analysis(analysis_id)
 
     if not analysis:
         raise HTTPException(
@@ -456,14 +459,14 @@ def get_saved_analysis(analysis_id: int):
     return {
         "analysis_id": analysis["aid"],
         "filename": analysis["name"],
-        "created_at": analysis["created_at"],
-        "summary": analysis["summary"],
-        "policy": analysis["policy"],
-        "stats": analysis["stats"],
-        "checks": analysis["checks"],
-        "flags": analysis["flags"],
-        "findings": analysis["findings"],
-        "chunks": analysis["chunks"],
+        "created_at": analysis.get("created_at"),
+        "summary": analysis.get("summary"),
+        "policy": analysis.get("policy"),
+        "stats": analysis.get("stats"),
+        "checks": analysis.get("checks"),
+        "flags": analysis.get("flags"),
+        "findings": analysis.get("findings"),
+        "chunks": analysis.get("chunks", []),
     }
 
 
