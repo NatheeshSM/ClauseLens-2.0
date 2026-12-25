@@ -17,14 +17,32 @@
 
 <body>
   <div class="app-shell">
-    <div class="demo-notice" role="alert">
-      <span class="demo-notice-label">PUBLIC DEMO</span>
-      <p>
-        <strong>Do not upload confidential or sensitive contracts.</strong>
-        This demonstration uses anonymous browser sessions and temporary
-        storage. Analysis history may disappear after a service restart.
-      </p>
-    </div>
+    <header class="app-header">
+      <div class="demo-notice" role="alert">
+        <span class="demo-notice-label">PUBLIC DEMO</span>
+        <p>
+          <strong>Do not upload confidential or sensitive contracts.</strong>
+          This demonstration uses anonymous browser sessions and temporary
+          storage. Analysis history may disappear after a service restart.
+        </p>
+      </div>
+
+      <div class="masthead">
+        <div class="masthead-document">
+          <span id="masthead-filename">NO DOCUMENT SELECTED</span>
+          <p id="masthead-subtitle">Upload a contract to begin your review.</p>
+        </div>
+
+        <div class="masthead-metrics">
+          <div>
+            <span id="header-risk-score">--</span>
+            <span id="header-risk-label">RISK SCORE</span>
+          </div>
+          <span id="header-audit-status">AWAITING REVIEW</span>
+          <span id="header-time">--</span>
+          <span id="api-status">Checking connection...</span>
+        </div>
+      </div>
     </header>
 
     <main id="dashboard" class="workspace">
