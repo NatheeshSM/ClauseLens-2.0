@@ -10,7 +10,40 @@ STOP_WORDS = {
     "was", "were", "will", "with", "what", "which",
     "who", "where", "when", "does", "do", "how",
 }
+CONTRACT_QUERY_SYNONYMS = {
+    "payment": {
+        "pay", "paid", "invoice", "invoices",
+        "receipt", "due", "days", "undisputed",
+    },
+    "deadline": {
+        "due", "within", "before", "after",
+        "days", "notice", "period",
+    },
+    "renewal": {
+        "renew", "renews", "renewal", "automatic",
+        "automatically", "successive", "term",
+        "notice", "days",
+    },
+    "liability": {
+        "liable", "damages", "loss",
+        "limited", "cap", "capped",
+    },
+    "termination": {
+        "terminate", "termination", "notice",
+        "convenience", "days", "end",
+    },
+}
 
+
+def expand_contract_query(query):
+    """Expand contract questions with related legal terminology."""
+    terms = tokenize(query)
+    expanded = list(terms)
+
+    for term in terms:
+        expanded.extend(CONTRACT_QUERY_SYNONYMS.get(term, set()))
+
+    return list(dict.fromkeys(expanded))
 
 def tokenize(text):
     """Convert text into normalized searchable terms."""
@@ -38,7 +71,7 @@ def search_chunks(chunks, query, limit=5):
     if not chunks:
         return []
 
-    query_terms = tokenize(query)
+    query_terms = expand_contract_query(query)
 
     if not query_terms:
         return []

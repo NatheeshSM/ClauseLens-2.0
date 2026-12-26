@@ -101,6 +101,11 @@ app.add_middleware(
 )
 
 
+@app.get("/favicon.svg", include_in_schema=False)
+async def favicon():
+    return FileResponse(os.path.join(FRONTEND_DIR, "favicon.svg"))
+
+
 # --------------------------------------------------
 # Frontend static files
 # --------------------------------------------------

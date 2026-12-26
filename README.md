@@ -1,52 +1,83 @@
+
 # ClauseLens 2.0 — Contract Intelligence & Risk Analysis
 
-ClauseLens is a Python-based contract analysis application that helps freelancers and small businesses identify potentially risky contract clauses.
+**An AI-assisted contract analysis application built with Python and FastAPI.**
 
-It combines deterministic policy checks, source-verified evidence, document search, AI-assisted contract questions, and downloadable reports.
+ClauseLens helps freelancers and small businesses examine contracts, identify potentially risky clauses, search document evidence, and ask questions about contract content.
 
-## Features
+**Live Demo:** https://clauselens-2-0.onrender.com
 
-- **Multi-format uploads:** PDF, DOCX, and TXT.
-- **Contract analysis:** Evaluates clauses against configurable commercial policies.
-- **Deterministic risk checks:** Identifies potential issues involving payment terms, automatic renewal, liability, and jurisdiction.
-- **Evidence verification:** Checks extracted quotations against original document text.
-- **Document search:** Search within analyzed contracts.
-- **AI-assisted Q&A:** Ask questions about contract content using optional OpenRouter integration.
-- **Reports:** Export PDF and DOCX reports.
-- **Analysis history:** Review and delete previous analyses.
+**GitHub:** https://github.com/NatheeshSM/ClauseLens-2.0
+
+> **Disclaimer:** ClauseLens is an informational contract analysis tool, not a substitute for advice from a qualified legal professional.
+
+---
+
+## Key Features
+
+- **Multi-format document uploads:** Supports PDF, DOCX, and TXT.
+- **Contract risk analysis:** Evaluates contract clauses against configurable commercial policies.
+- **Deterministic policy checks:** Identifies potential issues involving payment terms, automatic renewal, liability, and governing jurisdiction.
+- **Evidence verification:** Validates supporting quotations against extracted contract text.
+- **AI-powered question answering:** Ask questions about analyzed contracts using OpenRouter integration.
+- **Context-aware retrieval:** Retrieves relevant contract passages to support answers.
+- **Evidence search:** Search for specific terms and clauses within analyzed documents.
+- **Report generation:** Download analysis reports in PDF and DOCX formats.
+- **Analysis history:** Review and delete previously analyzed documents.
 - **Dashboard:** View statistics for the current visitor.
-- **Anonymous sessions:** Browser-based visitor history isolation without registration.
+- **Anonymous sessions:** Isolates visitor data without requiring account registration.
+
+## Application Screenshots
+
+### Dashboard
+
+![ClauseLens Dashboard](docs/images/dashboard.png)
+
+### Contract Analysis and Risk Detection
+
+![Contract Analysis Results](docs/images/analysis_result.png)
+
+### AI Question Answering with Evidence
+
+![AI Question Answering](docs/images/ai-qa.png)
 
 ## Technology Stack
 
-| Component | Technology |
+| Area | Technologies |
 |---|---|
 | Backend | Python, FastAPI |
 | Frontend | HTML, CSS, JavaScript |
 | Document processing | PyMuPDF, python-docx |
 | Database | SQLite |
 | AI integration | OpenRouter API |
-| PDF reporting | ReportLab |
+| Retrieval | BM25-based search, optional semantic search |
+| PDF generation | ReportLab |
 | Testing | Pytest |
 | Deployment | Render |
 
-## Architecture
+## Application Architecture
 
 ```text
-Browser
-   |
-HTML / CSS / JavaScript
-   |
-FastAPI
-   |
-   +-- Document Processing
-   +-- Analysis Pipeline
-   +-- Q&A and Search
-   +-- Report Generation
-   |
-SQLite Database
-   |
-Visitor Session Isolation
+                 Browser
+                    |
+             HTML / CSS / JS
+                    |
+                 FastAPI
+                    |
+       +------------+-------------+
+       |            |             |
+ Document       Analysis       AI Question
+ Processing     Pipeline       Answering
+       |            |             |
+       +------------+-------------+
+                    |
+             Evidence Search
+                    |
+             Report Generation
+                    |
+                 SQLite
+                    |
+           Session Isolation
 ```
 
 ## Project Structure
@@ -58,17 +89,17 @@ clauselens/
 │   └── main.py
 ├── frontend/
 │   ├── index.html
+│   ├── favicon.svg
 │   ├── css/
 │   └── js/
 ├── tests/
-│   ├── test_api.py
-│   ├── test_db.py
-│   └── test_qna.py
 ├── app.py
 ├── db.py
 ├── doc_parser.py
 ├── extractor.py
 ├── pipeline.py
+├── retrieval.py
+├── qna.py
 ├── report.py
 ├── rules.py
 ├── verifier.py
@@ -87,13 +118,13 @@ git clone https://github.com/NatheeshSM/ClauseLens-2.0.git
 cd ClauseLens-2.0
 ```
 
-### 2. Create a virtual environment
+### 2. Create and activate a virtual environment
 
 ```bash
 python -m venv .venv
 ```
 
-Windows activation:
+Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -109,11 +140,9 @@ pip install -r requirements.txt
 
 Create a `.env` file using `.env.example` as a reference.
 
-Configure a secure `CLAUSELENS_SESSION_SECRET`.
+Configure the required session secret and, if AI-assisted question answering is needed, your OpenRouter API key.
 
-For AI-assisted contract questions, configure `OPENROUTER_API_KEY`.
-
-Never commit `.env` or API credentials to GitHub.
+Never commit `.env` files or API credentials to GitHub.
 
 ### 5. Start the application
 
@@ -121,9 +150,13 @@ Never commit `.env` or API credentials to GitHub.
 uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000
+Open:
 
-Health check: http://127.0.0.1:8000/health
+http://127.0.0.1:8000
+
+Health check:
+
+http://127.0.0.1:8000/health
 
 ## API Overview
 
@@ -132,11 +165,11 @@ Health check: http://127.0.0.1:8000/health
 | `/health` | GET | Service health check |
 | `/api/analyze` | POST | Upload and analyze a contract |
 | `/api/dashboard/stats` | GET | Visitor dashboard statistics |
-| `/api/analyses/{id}/search` | GET | Search an analyzed document |
-| `/api/analyses/{id}/ask` | POST | Ask questions about a document |
+| `/api/analyses/{id}/search` | GET | Search contract evidence |
+| `/api/analyses/{id}/ask` | POST | Ask questions about a contract |
 | `/api/analyses/{id}` | DELETE | Delete an analysis |
-| `/api/export/pdf` | POST | Export PDF report |
-| `/api/export/docx` | POST | Export DOCX report |
+| `/api/export/pdf` | POST | Generate a PDF report |
+| `/api/export/docx` | POST | Generate a DOCX report |
 
 ## Testing
 
@@ -146,24 +179,42 @@ Run the automated test suite:
 pytest -v
 ```
 
-Tests cover API behavior, database operations, visitor isolation, and contract Q&A.
+The test suite covers application APIs, database operations, retrieval, and AI question-answering evidence validation.
 
-## Deployment — Render
+## Deployment
 
-The repository includes a `render.yaml` Blueprint configuration.
+ClauseLens includes a `render.yaml` Blueprint configuration for deployment on Render.
 
-1. Push the project to GitHub.
-2. Sign in to Render.
-3. Create a new Blueprint and select the repository.
-4. Review the service configuration.
-5. Provide `OPENROUTER_API_KEY` through Render environment settings if AI-assisted Q&A is required.
-6. Deploy the application.
-7. Verify the deployed frontend and `/health` endpoint.
+Deployment overview:
 
-The deployment uses HTTPS-only session cookies and a generated session secret.
+1. Connect the GitHub repository to Render.
+2. Create a Blueprint using `render.yaml`.
+3. Configure the required environment variables.
+4. Deploy the service.
+5. Verify the application and health endpoint.
 
-### Free Hosting Limitations
+Live application:
 
-The free deployment uses SQLite at `/tmp/clauselens.db`.
+https://clauselens-2-0.onrender.com
 
-- Database contents are temporary and may disappear after restarts, redeploy
+## Hosting and Privacy Limitations
+
+The public demonstration uses Render's free hosting plan and SQLite storage at `/tmp/clauselens.db`.
+
+- Database contents are temporary and may disappear after service restarts or redeployments.
+- The hosted demonstration does not provide permanent document storage.
+- Visitor analysis history is isolated through anonymous sessions.
+- AI-assisted questions require a configured OpenRouter API key.
+- Do not upload confidential, sensitive, or personally identifiable contracts to the public demonstration.
+
+## Future Improvements
+
+- More comprehensive contract clause detection.
+- Improved retrieval and ranking for complex legal questions.
+- Expanded automated evaluation using diverse contract samples.
+- Persistent production-grade database storage.
+- Additional document analysis and reporting capabilities.
+
+---
+
+**Built with Python, FastAPI, and AI-assisted document retrieval.**

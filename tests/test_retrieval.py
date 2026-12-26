@@ -1,4 +1,4 @@
-import embeddings
+﻿import embeddings
 from retrieval import search_chunks, tokenize, hybrid_search_chunks
 
 
@@ -88,6 +88,7 @@ def test_search_does_not_modify_original_chunks():
     assert SAMPLE_CHUNKS[0]["text"] == original_text
     assert "score" not in SAMPLE_CHUNKS[0]
 
+
 def test_hybrid_search_uses_bm25_when_semantic_disabled(monkeypatch):
     monkeypatch.setattr(embeddings, "EMBEDDINGS_ENABLED", False)
 
@@ -157,10 +158,76 @@ def test_hybrid_search_combines_semantic_and_keyword_results(monkeypatch):
     assert "c1" in result_ids
     assert "c2" in result_ids
 
-    semantic_result = next(
-        result for result in results
-        if result["chunk_id"] == "c2"
-    )
+    semantic_result = next(result for result in results if result["chunk_id"] == "c2")
 
     assert semantic_result["semantic_similarity"] > 0.9
     assert "hybrid_score" in semantic_result
+
+
+def test_broad_payment_question_finds_invoice_clause():
+    chunks = [
+        {
+            "chunk_id": "payment",
+            "page": 1,
+            "section": "Payment",
+            "text": (
+                "The Client shall pay each undisputed invoice "
+                "within 60 days after receipt of the invoice."
+            ),
+        },
+        {
+            "chunk_id": "termination",
+            "page": 2,
+            "section": "Termination",
+            "text": (
+                "Either party may terminate this Agreement with 30 days written notice."
+            ),
+        },
+    ]
+
+    results = search_chunks(
+        chunks,
+        "What is the payment deadline specified in this agreement?",
+    )
+
+    assert results
+    assert results[0]["chunk_id"] == "payment"
+
+
+def test_renewal_question_finds_automatic_renewal_clause():
+    chunks = [
+        {
+            "chunk_id": "renewal",
+            "page": 1,
+            "section": "Renewal",
+            "text": (
+                "This Agreement automatically renews for "
+                "successive 12-month terms unless either party "
+                "gives written notice at least 90 days before "
+                "the end of the current term."
+            ),
+        },
+        {
+            "chunk_id": "payment",
+            "page": 2,
+            "section": "Payment",
+            "text": "Invoices must be paid within 30 days.",
+        },
+    ]
+
+    results = search_chunks(
+        chunks,
+        "Does this agreement automatically renew?",
+    )
+
+    assert results
+    assert results[0]["chunk_id"] == "renewal"
+
+
+def test_query_expansion_does_not_create_irrelevant_results():
+    results = search_chunks(
+        SAMPLE_CHUNKS,
+        "quantum spaceship",
+    )
+
+    assert results == []
